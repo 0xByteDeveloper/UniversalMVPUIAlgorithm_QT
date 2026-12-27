@@ -1,0 +1,102 @@
+ETAP-2: VMProtect.exe 'C:\work\KonsolHelloworld_x64.exe' argumaniyla baslatildi
+surec: PID=6445
+[SS] etap2_exe_yuklu.png
+ETAP-1: analyze: True — objects=3856 widgets=394 sinif=152
+--- ETAP 1: ilk menu (QuickStart + baslik) ---
+  FORM: MainWindow 'KonsolHelloworld_x64.exe.vmp — VMProtect Ultimate [registered]' rect={'x': 0, 'y': 26, 'w': 1600, 'h': 974}
+  FORM: QDesktopWidget '' rect={'x': 0, 'y': 0, 'w': 1600, 'h': 1000}
+  FORM: QDesktopScreenWidget '' rect={'x': 0, 'y': 0, 'w': 1600, 'h': 1000}
+  ETAP1 kanit: 'Help' -> QMenu name= rect={'x': 0, 'y': 0, 'w': 100, 'h': 30, 'gx': 0, 'gy': 0}
+[SS] etap1_vmp_acilis.png
+--- ETAP 3: project agacindaki Options dugumu ---
+[SS] etap3_options_secili.png
+--- ETAP 4: ozellik envanteri (Bool/Enum/Value) ---
+  BoolProperty: 20 nesne
+    LockToSerialNumber = 0
+    MemoryProtection = 1
+    ImportProtection = 1
+    ResourceProtection = 1
+    PackOutputFile = 1
+    VirtualizationTools = 0
+    StripDebugInfo = 1
+    StripRelocations = 0
+    ShadowStackCompatible = 0
+    ExcludedFromProtection = 0
+    ExcludedFromPacking = 0
+    Readable = 0
+    Writable = 0
+    Executable = 0
+    Shared = 0
+    Discardable = 0
+    NotPaged = 0
+    ExcludedFromProtection = 0
+    ExcludedFromPacking = 0
+    Blocked = 0
+  EnumProperty: 4 nesne
+    Version alanlar=['Version']
+    Debugger alanlar=['Debugger', 'DebuggerHelp', '慐']
+    ︰ alanlar=['︰', 'Segment']
+    Action alanlar=['Action']
+  ValueProperty: 3 nesne
+    Complexity alanlar=['Complexity', '%', 'Default', '慐']
+    Instances alanlar=['Instances', 'Default', '慐', 'Complexity']
+    Complexity alanlar=['Complexity', '%', 'None', '慐']
+  StringProperty: 54 nesne
+    Type alanlar=['Type', '慐', 'Name']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'Code']
+    Code alanlar=['Code', '?']
+    Segments alanlar=['Segments', 'VMSegmentsHelp', '.???']
+    LockToHWID alanlar=['LockToHWID']
+    DebuggerFound alanlar=['DebuggerFound', 'A debugger has been found running in your system.\nPlease, unload it from memory and restart your program.']
+    VirtualizationToolsFound alanlar=['VirtualizationToolsFound', 'Sorry, this application cannot run under a Virtual Machine.', '慐', 'FileCorrupted']
+    FileCorrupted alanlar=['FileCorrupted', "File corrupted! This program has been manipulated and maybe\nit's infected by a Virus or cracked. This file won't work anymore."]
+    SerialNumberRequired alanlar=['SerialNumberRequired', 'This code requires valid serial number to run.\nProgram will be terminated.', '慐', 'HWIDMismatched']
+    HWIDMismatched alanlar=['HWIDMismatched', 'This application cannot be executed on this computer.']
+    KeyPairAlgorithm alanlar=['KeyPairAlgorithm', 'None', '慐', 'ActivationServer']
+    ActivationServer alanlar=['ActivationServer', '?']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'Size']
+    Size alanlar=['Size', '慐', 'RawAddress']
+    RawAddress alanlar=['RawAddress', '慐', 'RawSize']
+    RawSize alanlar=['RawSize', '慐', 'Flags']
+    Flags alanlar=['Flags']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'Size']
+    Size alanlar=['Size', '慐', 'RawAddress']
+    RawAddress alanlar=['RawAddress', '慐', 'RawSize']
+    RawSize alanlar=['RawSize', '慐', 'Flags']
+    Flags alanlar=['Flags', '慐', 'Readable']
+    Name alanlar=['Name', '慐', 'Version']
+    Version alanlar=['Version']
+    Name alanlar=['Name', '慐', 'Version']
+    Version alanlar=['Version', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'References']
+    References alanlar=['References', '慐']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'Size']
+    Size alanlar=['Size']
+    Name alanlar=['Name', '慐', 'Address']
+    Address alanlar=['Address', '慐', 'Size']
+    Size alanlar=['Size', '慐', 'Segment']
+    Segment alanlar=['Segment']
+    ︰ alanlar=['︰', 'Address', '慐', '︰']
+    ︰ alanlar=['︰', 'RawAddress', '慐', '︰']
+    CustomerName alanlar=['CustomerName', '慐', 'Email']
+    Email alanlar=['Email', '慐', 'Date']
+    OrderRef alanlar=['OrderRef', '慐', 'Comments']
+    Comments alanlar=['Comments']
+    SerialNumber alanlar=['SerialNumber']
+    CustomerName alanlar=['CustomerName', '慐', 'Email']
+    Email alanlar=['Email', '慐', 'HardwareID']
+    HardwareID alanlar=['HardwareID', '慐', 'ExpirationDate']
+    RunningTimeLimit alanlar=['RunningTimeLimit', '慐', 'MaxBuildDate']
+    UserData alanlar=['UserData']
+    Name alanlar=['Name']
+    Name alanlar=['Name']
+  CompilationTypeProperty: 1 nesne
+    CompilationType alanlar=['CompilationType', 'CompilationTypeHelp', 'None', 'Virtualization']
+[SS] etap4_secenek_listesi.png
+=== FORMAL A BITTI ===

@@ -1,0 +1,22 @@
+================ UMVPQT VMPROTECT SENARYO TESTI ================
+  (Test_64.exe bulunamadi — sahte kullanildi)
+  [PASS] vmprotect_mock calisiyor (pid 11307)
+  agent yanit: ok=81 hata=0 rc=0
+  [PASS] senaryo tum komutlari OK
+  [PASS] Qt6 tam surum tespiti (6.8.2)
+  [PASS] cikti: Test_64_MemoryProtection.vmp.exe
+  [PASS] cikti: Test_64_ImportProtection.vmp.exe
+  [PASS] cikti: Test_64_Antidebug.vmp.exe
+  [PASS] cikti: Test_64_ResourceProtection.vmp.exe
+  [PASS] cikti: Test_64_MemoryLimitation.vmp.exe
+  [PASS] cikti: Test_64_ALL.vmp.exe
+  [PASS] cikti: Test_64_MovePlayer_ULTRA_ImportProtection.vmp.exe
+  [PASS] cikti: Test_64_MovePlayer_ULTRA_ALL.vmp.exe
+  [PASS] cikti: Test_64_MovePlayer_ULTRA.vmp.exe
+  [PASS] cikti: Test_64_MovePlayer_MUTATION.vmp.exe
+  [PASS] cikti: Test_64_MovePlayer_VIRTUALIZATION.vmp.exe
+  [PASS] ayar yanitlari dogrulandi (options + fonksiyonlar)
+  (info) MovePlayer rescan ciktisinde yok
+
+================ SONUC: PASS=15 FAIL=0 ================
+VMPROTECT SENARYOSU TAMAMI — GOD STATE AGENT

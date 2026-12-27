@@ -1,0 +1,34 @@
+VMP baslatildi (.vmp Options=2048)
+PID=10843
+--- ETAP 7: Compile (333,67) ---
+XTEST tiklandi
+--- ETAP 8: izleme ---
+t+  0.2 SS_01 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+  2.8 SS_02 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+  5.5 SS_03 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+  8.2 SS_04 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 10.9 SS_05 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 13.6 SS_06 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 16.3 SS_07 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 19.0 SS_08 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 21.7 SS_09 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 24.3 SS_10 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 26.9 SS_11 pencereler=['Wine Debugger', 'Program Error', '', 'VMProtect']
+t+ 29.5 SS_12 pencereler=['Wine Debugger', 'Program Error', '', 'Confirmation']
+t+29.5 CONFIRMATION goruldu
+[SS] etap8_confirmation.png
+t+ 32.2 SS_13 pencereler=['Wine Debugger', 'Program Error', '', 'Confirmation']
+Confirmation'a Enter (Yes) — korumali exe calistiriliyor
+t+ 34.4 CALISMA: ['Wine Debugger', 'Program Error', '', 'C:\\work\\KonsolHelloworld_x64.vmp.exe', 'KonsolHelloworld_x64.vmp.exe']
+[SS] etap8_vmdetection_dialog.png
+t+34.4 VM-TESPIT DIYALOGU ACILDI (300x80)
+korumali exe PID=10943; bellek kaniti:
+   PID=10943 aranan='Sorry, this application cannot run under a Virtual Machine.'
+     [ASCII] adres=0x7ffc309b
+     [ASCII] adres=0x7ffc30f0
+     [ASCII] adres=0x7ffc312f
+     [UTF16] adres=0x55e2c8601340 baglam='1.1976-0.ISO10646-1.....................S.o.r.r.y.,. .t.h.i.s. .a.p.p.l.i.c.a.t.i.o.n. .c.a.n.n.o.t. .r.u.n. .u.n.d.e.r. .a. .V.i.r.t.u.a.l. .M.a.c.h.i.n.e...............,^........5.......core......'
+     [UTF16] adres=0x7ffffe1fec00 baglam='........................................S.o.r.r.y.,. .t.h.i.s. .a.p.p.l.i.c.a.t.i.o.n. .c.a.n.n.o.t. .r.u.n. .u.n.d.e.r. .a. .V.i.r.t.u.a.l. .M.a.c.h.i.n.e...........................................'
+   taranan=237,252,608 bayt, toplam bulgu=5
+KORUMALI EXE: 10,103,296 bayt
+=== FORMAL C BITTI ===

@@ -1,0 +1,4 @@
+{"seq":1,"cmd":"attach","ok":true,"data":{"pid":32,"name":"test_win32.exe"}}
+{"seq":2,"cmd":"analyze","ok":true,"data":{"qt_version":"","era":"Qt5","objects":197,"widgets":0,"forms":0,"classes":3,"connections":0}}
+{"seq":3,"cmd":"info","ok":true,"data":{"pid":32,"process":"test_win32.exe","qt_era":"Qt5","qt_version":"","objects":197,"widgets":0,"forms":0,"classes":3,"connections":0}}
+{"seq":4,"cmd":"strings","ok":true,"data":{"count":1,"scanned_regions":56,"scanned_bytes":5718016,"matches":[{"addr":"0x7ffc30ea","enc":"utf8","region":"anonim","text":"L\"HelperDebugTestPencere\""}]}}

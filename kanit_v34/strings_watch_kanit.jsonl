@@ -1,0 +1,9 @@
+{"seq":1,"cmd":"attach","ok":true,"data":{"pid":2831,"name":"demo_qt6"}}
+  [elf] /home/z/my-project/umvp_v34/demo_qt6: elf64=1 shoff=104648 shnum=34 shentsize=64
+  [elf] /home/z/my-project/toolchain/root/usr/lib/x86_64-linux-gnu/libQt6DBus.so.6.8.2: elf64=1 shoff=785376 shnum=28 shentsize=64
+  [elf] /home/z/my-project/toolchain/root/usr/lib/x86_64-linux-gnu/libQt6Core.so.6.8.2: elf64=1 shoff=6111248 shnum=31 shentsize=64
+  [elf] /home/z/my-project/toolchain/root/usr/lib/x86_64-linux-gnu/libQt6Gui.so.6.8.2: elf64=1 shoff=8521656 shnum=29 shentsize=64
+  [elf] /home/z/my-project/toolchain/root/usr/lib/x86_64-linux-gnu/libQt6Widgets.so.6.8.2: elf64=1 shoff=8193888 shnum=28 shentsize=64
+{"seq":2,"cmd":"analyze","ok":true,"data":{"qt_version":"6.8.2","era":"Qt6","objects":195,"widgets":29,"forms":4,"classes":86,"connections":50}}
+{"seq":3,"cmd":"strings","ok":true,"data":{"count":8,"scanned_regions":1,"scanned_bytes":1232896,"matches":[{"addr":"0x564516ec2b60","enc":"utf16","region":"[heap]","text":"org.kde.StatusNotifierWatcher"},{"addr":"0x564516ec2bc0","enc":"utf16","region":"[heap]","text":"/StatusNotifierWatcher"},{"addr":"0x564516ec2c10","enc":"utf16","region":"[heap]","text":"/StatusNotifierItem"},{"addr":"0x564516ec2c50","enc":"utf16","region":"[heap]","text":"/MenuBar"},{"addr":"0x564516ed3700","enc":"utf16","region":"[heap]","text":"Qt mainThread"},{"addr":"0x564516ed3c80","enc":"utf16","region":"[heap]","text":"demo_qt6"},{"addr":"0x564516ed4340","enc":"utf16","region":"[heap]","text":"/home/z/my-project/umvp_v34/platforms"},{"addr":"0x564516ed43b0","enc":"utf16","region":"[heap]","text":"/home/z/my-project/umvp_v34/demo_qt6"}]}}
+{"seq":4,"cmd":"strings","ok":true,"data":{"count":2,"scanned_regions":25,"scanned_bytes":2478080,"matches":[{"addr":"0x564516ee3fd0","enc":"utf16","region":"[heap]","text":"Event'li Buton (Tikla)"},{"addr":"0x564516ee4740","enc":"utf16","region":"[heap]","text":"Bos Buton (event YOK)"}]}}

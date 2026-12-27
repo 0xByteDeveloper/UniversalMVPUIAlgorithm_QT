@@ -1,0 +1,54 @@
+PID=6430
+Options satırı: stack idx = 4 (4 beklenir)
+--- KALİBRASYON: satır y'leri ---
+değişiklik bantları: [(240, 247), (265, 272), (290, 297), (315, 322), (415, 422), (490, 497)]
+KALİBRE SATIRLAR: {'MemoryProtection': 243, 'ImportProtection': 268, 'ResourceProtection': 293, 'PackOutputFile': 318, 'VirtualizationTools': 418, 'StripDebugInfo': 493}
+geri alındı: MemoryProtection=1, VirtualizationTools=0
+--- ETAP 5: tüm Yes -> No (UI cift-tik toggle) ---
+  MemoryProtection (y=243): 1 -> 0 OK
+  ImportProtection (y=268): 1 -> 0 OK
+  ResourceProtection (y=293): 1 -> 0 OK
+  PackOutputFile (y=318): 1 -> 0 OK
+  StripDebugInfo (y=493): 1 -> 0 OK
+--- ETAP 6: VirtualizationTools -> Yes ---
+  VirtualizationTools (y=418): 0 -> 1 OK
+--- SON DURUM ---
+  LockToSerialNumber = 0
+  MemoryProtection = 0
+  ImportProtection = 0
+  ResourceProtection = 0
+  PackOutputFile = 0
+  VirtualizationTools = 1
+  StripDebugInfo = 0
+  StripRelocations = 0
+  ShadowStackCompatible = 0
+  ExcludedFromProtection = 0
+  ExcludedFromPacking = 0
+  Readable = 0
+  Writable = 0
+  Executable = 0
+  Shared = 0
+  Discardable = 0
+  NotPaged = 0
+  Blocked = 0
+HEDEF DURUM SAĞLANDI
+Options yeniden seçildi, idx=4
+[SS] etap5_hepsi_no.png
+[SS] etap6_sadece_virttools.png
+Compile düğmesi geo: (333,67)
+AJAN KAPATILDI — derleme sırasında ptrace YOK
+ETAP 7: Compile tıklandı (333,67)
+--- ETAP 8: aşama izleme (piksel) ---
+t+  0.0 oran=None aşama=0 pencereler=['', '', '', '', 'VMProtect']
+** AŞAMA 1 (Compiling) t+0.5 oran=1.00
+[SS] etap8_1b_asama1_yuzde90.png
+t+  0.5 oran=1.0 aşama=1 pencereler=['', '', '', '', 'VMProtect']
+t+  5.3 oran=None aşama=1 pencereler=['', '', '', '', 'VMProtect']
+t+ 10.5 oran=1.0 aşama=1 pencereler=['', '', '', '', 'VMProtect']
+t+ 40.3 oran=1.0 aşama=1 pencereler=['', '', '', '', 'VMProtect']
+t+43.1 CONFIRMATION görüldü
+[SS] etap8_confirmation.png
+aşamalar: [(0.5, 1.0)] SS={1: {'a': False, 'b': True}}
+Yes düğmesi (721,544) tıklandı
+KORUMALI EXE: 12,876,800 bayt
+=== FAZ KAL+TOGGLE+COMPILE TAMAM ===

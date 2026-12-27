@@ -1,73 +1,59 @@
-// =============================================================================
-// UMVP-QT // UniversalMVPUIAlgorithm_QT — include/umvpqt/process.h
-// Process access: IProcessReader (RPM on Windows, /proc on Linux, Mock for
-// tests) + region/module snapshot + PE export resolution (invoke god mode).
-// =============================================================================
+// UMVPQT GOD STATE — Process / Memory Access Layer
+// ============================================================================
+//  IProcessReader: hedef surece harici (external) erisim soyutlamasi.
+//  Linux : /proc/pid/maps + process_vm_readv  (sandbox testleri)
+//  Win   : Toolhelp32 + ReadProcessMemory     (hedef platform)
+//  32/64-bit hedef destekli (okunan adresler her zaman uint64'te).
+// ============================================================================
 #pragma once
-#include <cstdint>
-#include <functional>
+#include "types.h"
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "types.h"
-
 namespace umvpqt {
 
-struct MemoryRegion {
-    Address start = 0, end = 0;
-    uint32_t perms = 0;     // bit0 R, bit1 W, bit2 X
-    std::string name;       // module name if mapped file, else ""
-    Address moduleBase = 0; // 0 if anonymous heap/stack
+struct ProcEntry {
+    uint64_t    pid = 0;
+    std::string name;
 };
 
-struct ModuleInfo {
-    std::string name;       // "Qt6Core.dll", "libQt5Core.so.5", "mock"
-    Address base = 0, size = 0;
-    bool isQtCore = false;
-    std::string qtFlavor;   // "qt5"/"qt6"/""
-};
-
-// Abstraction over target memory — everything the scanner needs.
 class IProcessReader {
 public:
     virtual ~IProcessReader() = default;
-    virtual bool read(Address addr, void* buf, size_t len) = 0;
-    virtual const std::vector<MemoryRegion>& regions() = 0;
-    virtual const std::vector<ModuleInfo>& modules() = 0;
-    virtual ProcessInfo info() const = 0;
-    // OS-native handle (HANDLE on Windows; fd on Linux) for remote execution.
-    virtual void* native() const { return nullptr; }
+    virtual bool open(uint64_t pid) = 0;
+    virtual void close() = 0;
+    virtual bool isOpen() const = 0;
+    virtual uint64_t pid() const = 0;
+    virtual std::string name() const = 0;
 
-    // typed helpers
-    template <typename T>
-    bool readT(Address addr, T* out) { return read(addr, out, sizeof(T)); }
-    bool readU64(Address addr, uint64_t* out) { return read(addr, out, 8); }
-    bool readU32(Address addr, uint32_t* out) { return read(addr, out, 4); }
-    bool readU16(Address addr, uint16_t* out) { return read(addr, out, 2); }
-    bool readI32(Address addr, int32_t* out) { return read(addr, out, 4); }
-    Address readPtr(Address addr) {
-        uint64_t v = 0;
-        return readU64(addr, &v) ? (Address)v : 0;
+    // Bellek erisimi
+    virtual bool read(Addr addr, void* buf, size_t len) = 0;
+    virtual bool readPtrSize(Addr addr, uint64_t& out) = 0;   // hedef ptr genisligi (4/8)
+    virtual std::vector<MemRegion> regions() = 0;              // snapshot
+
+    // 32-bit hedef mi?
+    virtual bool targetIs64() const = 0;
+    virtual int  ptrSize() const = 0;                          // 4 veya 8
+    virtual Addr ptrMask() const = 0;                          // 0xFFFFFFFF veya tam
+
+    // yardimcilar (template olamaz — inline inline impl)
+    template <class T>
+    bool readT(Addr addr, T& out) { return read(addr, &out, sizeof(T)); }
+
+    uint8_t  readU8 (Addr a) { uint8_t  v{}; read(a, &v, 1); return v; }
+    uint16_t readU16(Addr a) { uint16_t v{}; read(a, &v, 2); return v; }
+    uint32_t readU32(Addr a) { uint32_t v{}; read(a, &v, 4); return v; }
+    uint64_t readU64(Addr a) { uint64_t v{}; read(a, &v, 8); return v; }
+    int32_t  readI32(Addr a) { int32_t  v{}; read(a, &v, 4); return v; }
+    Addr     readAddr(Addr a) {          // hedef ptr genisliginde isaretci oku
+        if (ptrSize() == 4) { uint32_t v{}; if (read(a, &v, 4)) return v; return 0; }
+        uint64_t v{}; if (read(a, &v, 8)) return v; return 0;
     }
-
-    bool isReadable(Address a) const;
-    bool isWritable(Address a) const;
-    bool isExecutable(Address a) const;
-    bool inModule(Address a, const std::string& namePart) const;
 };
 
-// PE export resolution (Windows builds; mock fallback returns 0).
-struct ExportEntry { std::string name; Address address; };
-Address resolve_export(IProcessReader& r, const ModuleInfo& mod,
-                       const std::string& mangledOrPattern);
-std::vector<ExportEntry> list_exports(IProcessReader& r, const ModuleInfo& mod);
-
-// Process listing (platform impl in process_posix.cpp / process_win.cpp).
-std::vector<ProcessInfo> list_processes();
-
-// Real reader implementations.
-std::unique_ptr<IProcessReader> open_process_by_pid(uint32_t pid);
-std::unique_ptr<IProcessReader> open_process_by_name(const std::string& name);
+std::vector<ProcEntry> listProcesses();
+std::unique_ptr<IProcessReader> openProcess(uint64_t pid);
+std::unique_ptr<IProcessReader> openProcessByName(const std::string& name);
 
 } // namespace umvpqt

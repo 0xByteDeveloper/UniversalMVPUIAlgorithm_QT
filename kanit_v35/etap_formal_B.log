@@ -1,0 +1,116 @@
+ETAP 5/6: VMP, 'C:\work\KonsolHelloworld_x64.exe.vmp' (Options=2048=0x800: yalniz VirtualizationTools=Yes) ile baslatildi
+PID=10569
+--- ETAP 5/6 dogrulamasi: BoolProperty deger baytlari ---
+  MemoryProtection = 0
+  ImportProtection = 0
+  ResourceProtection = 0
+  PackOutputFile = 0
+  VirtualizationTools = 1
+  StripDebugInfo = 1
+  StripRelocations = 0
+  LockToSerialNumber = 0
+hedef kontrol: Memory/Import/Resource/Pack=0, VirtualizationTools=1 -> TAMAM
+baslik: KonsolHelloworld_x64.exe.vmp — VMProtect Ultimate [registered]
+[SS] etap5_hepsi_no.png
+[SS] etap6_sadece_virttools.png
+--- ETAP 7: Compile dugmesi ---
+  ADAY (27x27): gx=320 gy=54 w=27 h=27
+Compile tiklamasi: (333,67)
+XTEST tiklandi
+--- ETAP 8: derleme izleme ---
+t+  0.1 SS_01 pencereler=['', 'VMProtect']
+t+  2.3 SS_02 pencereler=['', 'VMProtect']
+t+  4.5 SS_03 pencereler=['', 'VMProtect']
+t+  6.7 SS_04 pencereler=['', 'VMProtect']
+t+  8.8 SS_05 pencereler=['', 'VMProtect']
+t+ 11.1 SS_06 pencereler=['', 'VMProtect']
+t+ 13.4 SS_07 pencereler=['', 'VMProtect']
+t+ 15.7 SS_08 pencereler=['', 'VMProtect']
+t+ 17.9 SS_09 pencereler=['', 'VMProtect']
+t+ 20.1 SS_10 pencereler=['', 'VMProtect']
+t+ 22.3 SS_11 pencereler=['', 'VMProtect']
+t+ 24.7 SS_12 pencereler=['', 'VMProtect']
+t+ 26.9 SS_13 pencereler=['', 'VMProtect']
+t+ 29.2 SS_14 pencereler=['', 'VMProtect']
+t+ 31.4 SS_15 pencereler=['', 'VMProtect']
+t+ 33.7 SS_16 pencereler=['', 'VMProtect']
+t+ 35.8 SS_17 pencereler=['Wine Debugger', 'Program Error']
+t+ 37.8 SS_18 pencereler=['Wine Debugger', 'Program Error']
+t+ 39.8 SS_19 pencereler=['Wine Debugger', 'Program Error']
+t+ 41.8 SS_20 pencereler=['Wine Debugger', 'Program Error']
+t+ 43.8 SS_21 pencereler=['Wine Debugger', 'Program Error']
+t+ 45.8 SS_22 pencereler=['Wine Debugger', 'Program Error']
+t+ 47.8 SS_23 pencereler=['Wine Debugger', 'Program Error']
+t+ 49.8 SS_24 pencereler=['Wine Debugger', 'Program Error']
+t+ 51.8 SS_25 pencereler=['Wine Debugger', 'Program Error']
+t+ 53.8 SS_26 pencereler=['Wine Debugger', 'Program Error']
+t+ 55.8 SS_27 pencereler=['Wine Debugger', 'Program Error']
+t+ 57.8 SS_28 pencereler=['Wine Debugger', 'Program Error']
+t+ 59.8 SS_29 pencereler=['Wine Debugger', 'Program Error']
+t+ 61.8 SS_30 pencereler=['Wine Debugger', 'Program Error']
+t+ 63.8 SS_31 pencereler=['Wine Debugger', 'Program Error']
+t+ 65.8 SS_32 pencereler=['Wine Debugger', 'Program Error']
+t+ 67.8 SS_33 pencereler=['Wine Debugger', 'Program Error']
+t+ 69.8 SS_34 pencereler=['Wine Debugger', 'Program Error']
+t+ 71.8 SS_35 pencereler=['Wine Debugger', 'Program Error']
+t+ 73.8 SS_36 pencereler=['Wine Debugger', 'Program Error']
+t+ 75.8 SS_37 pencereler=['Wine Debugger', 'Program Error']
+t+ 77.8 SS_38 pencereler=['Wine Debugger', 'Program Error']
+t+ 79.8 SS_39 pencereler=['Wine Debugger', 'Program Error']
+t+ 81.8 SS_40 pencereler=['Wine Debugger', 'Program Error']
+t+ 83.8 SS_41 pencereler=['Wine Debugger', 'Program Error']
+t+ 85.8 SS_42 pencereler=['Wine Debugger', 'Program Error']
+t+ 87.8 SS_43 pencereler=['Wine Debugger', 'Program Error']
+t+ 89.8 SS_44 pencereler=['Wine Debugger', 'Program Error']
+t+ 91.8 SS_45 pencereler=['Wine Debugger', 'Program Error']
+t+ 93.8 SS_46 pencereler=['Wine Debugger', 'Program Error']
+t+ 95.8 SS_47 pencereler=['Wine Debugger', 'Program Error']
+t+ 97.8 SS_48 pencereler=['Wine Debugger', 'Program Error']
+t+ 99.8 SS_49 pencereler=['Wine Debugger', 'Program Error']
+t+101.8 SS_50 pencereler=['Wine Debugger', 'Program Error']
+t+103.8 SS_51 pencereler=['Wine Debugger', 'Program Error']
+t+105.8 SS_52 pencereler=['Wine Debugger', 'Program Error']
+t+107.8 SS_53 pencereler=['Wine Debugger', 'Program Error']
+t+109.8 SS_54 pencereler=['Wine Debugger', 'Program Error']
+t+111.8 SS_55 pencereler=['Wine Debugger', 'Program Error']
+t+113.8 SS_56 pencereler=['Wine Debugger', 'Program Error']
+t+115.8 SS_57 pencereler=['Wine Debugger', 'Program Error']
+t+117.8 SS_58 pencereler=['Wine Debugger', 'Program Error']
+t+119.9 SS_59 pencereler=['Wine Debugger', 'Program Error']
+t+121.9 SS_60 pencereler=['Wine Debugger', 'Program Error']
+t+123.9 SS_61 pencereler=['Wine Debugger', 'Program Error']
+t+125.9 SS_62 pencereler=['Wine Debugger', 'Program Error']
+t+127.9 SS_63 pencereler=['Wine Debugger', 'Program Error']
+t+129.9 SS_64 pencereler=['Wine Debugger', 'Program Error']
+t+131.9 SS_65 pencereler=['Wine Debugger', 'Program Error']
+t+133.9 SS_66 pencereler=['Wine Debugger', 'Program Error']
+t+135.9 SS_67 pencereler=['Wine Debugger', 'Program Error']
+t+137.9 SS_68 pencereler=['Wine Debugger', 'Program Error']
+t+139.9 SS_69 pencereler=['Wine Debugger', 'Program Error']
+t+141.9 SS_70 pencereler=['Wine Debugger', 'Program Error']
+t+143.9 SS_71 pencereler=['Wine Debugger', 'Program Error']
+t+145.9 SS_72 pencereler=['Wine Debugger', 'Program Error']
+t+147.9 SS_73 pencereler=['Wine Debugger', 'Program Error']
+t+149.9 SS_74 pencereler=['Wine Debugger', 'Program Error']
+--- watch olaylari ---
+  [YENI FORM] ? (0x655a60)
+  [YENI WIDGET] ProgressDialog text=' @0x7ffffe1fac70
+  [YENI WIDGET] QProgressBar text='417647 @0x529990
+  [YENI WIDGET] QToolButton text='' name=cancel @0x529c50
+  [YENI WIDGET] QLabel text='SavingStartupCode... @0x529ad0
+  [GORUNURLUK] QToolBar kapandi
+  [GORUNURLUK] SearchLineEdit kapandi
+  [GORUNURLUK] QWidget kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolBarSeparator kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolBarSeparator kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolButton kapandi
+  [GORUNURLUK] QToolBarSeparator kapandi
+  [GORUNURLUK] QMenuBar kapandi
+UYARI: Confirmation gorulmedi
+KORUMALI EXE: /home/z/my-project/vmprotect/wineprefix/drive_c/work/KonsolHelloworld_x64.vmp.exe (10,118,098 bayt)
+=== FORMAL B BITTI ===

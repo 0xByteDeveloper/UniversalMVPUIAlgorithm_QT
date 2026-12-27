@@ -1,252 +1,199 @@
-// =============================================================================
-// UMVP-QT // src/report.cpp — text/JSON/asm output.
-// =============================================================================
+// UMVPQT GOD STATE — Report implementation
+// ============================================================================
 #include "umvpqt/report.h"
-
 #include <cstdio>
-#include <fstream>
+#include <cctype>
 #include <sstream>
 
 namespace umvpqt {
 
-namespace {
-std::string jesc(const std::string& s) {
-    std::string o;
-    o.reserve(s.size() + 8);
+static std::string jstr(const std::string& s) {
+    std::string o = "\"";
     for (char c : s) {
-        switch (c) {
-        case '"': o += "\\\""; break;
-        case '\\': o += "\\\\"; break;
-        case '\n': o += "\\n"; break;
-        case '\r': o += "\\r"; break;
-        case '\t': o += "\\t"; break;
-        default:
-            if ((unsigned char)c < 0x20) {
-                char b[8];
-                std::snprintf(b, sizeof b, "\\u%04x", (unsigned char)c);
-                o += b;
-            } else o += c;
-        }
+        if (c == '"' || c == '\\') { o += '\\'; o += c; }
+        else if ((unsigned char)c < 0x20) { char b[8]; snprintf(b, sizeof(b), "\\u%04x", c); o += b; }
+        else o += c;
     }
-    return o;
+    return o + "\"";
+}
+static std::string hx(Addr a) { char b[32]; snprintf(b, sizeof(b), "0x%llx", (unsigned long long)a); return b; }
+
+std::string Report::summary(const AnalysisReport& r) {
+    char buf[512];
+    snprintf(buf, sizeof(buf),
+             "QT %s | surum %s | QObject:%d | Widget:%d | Form:%d | Sinif:%d | Baglanti:%d",
+             r.qt.era == QtEra::Qt6 ? "6" : r.qt.era == QtEra::Qt5 ? "5" : "4",
+             r.qt.version.c_str(), r.totalQObjects, r.totalWidgets,
+             (int)r.forms.size(), (int)r.classes.size(), (int)r.allConnections.size());
+    return buf;
 }
 
-void jconn(std::ostringstream& j, const ConnectionInfo& c) {
-    j << "{\"connection\":" << c.connection
-      << ",\"signal\":\"" << jesc(c.signalName) << "\""
-      << ",\"signalIndex\":" << c.signalIndex
-      << ",\"receiver\":" << c.receiver
-      << ",\"slot\":\"" << jesc(c.slotName) << "\""
-      << ",\"slotOwner\":\"" << jesc(c.slotOwnerClass) << "\""
-      << ",\"type\":\"" << c.connectionType << "\""
-      << ",\"isSlotObject\":" << (c.isSlotObject ? "true" : "false")
-      << ",\"slotFunction\":" << c.slotFunction << "}";
-}
-
-void jhandler(std::ostringstream& j, const HandlerInfo& h) {
-    j << "{\"method\":\"" << jesc(h.ownerClass + "::" + h.methodName) << "\""
-      << ",\"entry\":" << h.entry
-      << ",\"range\":[\"" << h.base << "\",\"" << h.end << "\"]"
-      << ",\"via\":\"" << jesc(h.viaKind) << "\""
-      << ",\"confidence\":" << h.confidence
-      << ",\"disasmLines\":" << h.disasm.lines.size() << "}";
-}
-
-void jwidget(std::ostringstream& j, const WidgetInfo& w, int depth) {
-    j << "{\n\"object\":" << w.object
-      << ",\"class\":\"" << jesc(w.className) << "\""
-      << ",\"chain\":\"" << jesc([&] {
-            std::string s;
-            for (size_t i = 0; i < w.classChain.size(); ++i) {
-                if (i) s += "->";
-                s += w.classChain[i];
-            }
-            return s;
-        }()) << "\""
-      << ",\"name\":\"" << jesc(w.objectName) << "\""
-      << ",\"text\":\"" << jesc(w.text) << "\""
-      << ",\"textConfidence\":" << w.textConfidence
-      << ",\"rect\":{\"x\":" << w.rect.x << ",\"y\":" << w.rect.y
-      << ",\"w\":" << w.rect.w << ",\"h\":" << w.rect.h << "}"
-      << ",\"winId\":" << w.winId
-      << ",\"depth\":" << depth
-      << ",\"visible\":" << (w.visible ? "true" : "false")
-      << ",\"isWidget\":" << (w.isWidget ? "true" : "false")
-      << ",\"eventHandlers\":" << (w.hasEventHandlers ? "true" : "false")
-      << ",\"staticMetacall\":" << w.staticMetacall
-      << ",\"combo\":{\"items\":[";
-    for (size_t i = 0; i < w.comboItems.size(); ++i) {
-        if (i) j << ",";
-        j << "\"" << jesc(w.comboItems[i]) << "\"";
-    }
-    j << "],\"currentIndex\":" << w.comboCurrentIndex
-      << ",\"currentText\":\"" << jesc(w.comboCurrentText) << "\""
-      << ",\"confidence\":" << w.comboConfidence << "}"
-      << ",\"connections\":[";
-    for (size_t i = 0; i < w.outgoingConnections.size(); ++i) {
-        if (i) j << ",";
-        jconn(j, w.outgoingConnections[i]);
-    }
-    j << "],\"handlers\":[";
-    for (size_t i = 0; i < w.handlers.size(); ++i) {
-        if (i) j << ",";
-        jhandler(j, w.handlers[i]);
-    }
-    j << "],\"overrides\":[";
-    for (size_t i = 0; i < w.overriddenVirtuals.size(); ++i) {
-        if (i) j << ",";
-        j << "\"" << jesc(w.overriddenVirtuals[i]) << "\"";
-    }
-    j << "]}";
-}
-
-void jform(std::ostringstream& j, const FormInfo& f, int idx) {
-    j << "{\n\"index\":" << idx
-      << ",\"class\":\"" << jesc(f.className) << "\""
-      << ",\"name\":\"" << jesc(f.objectName) << "\""
-      << ",\"object\":" << f.object
-      << ",\"active\":" << (f.isActive ? "true" : "false")
-      << ",\"visible\":" << (f.visible ? "true" : "false")
-      << ",\"winId\":" << f.winId
-      << ",\"widgetCount\":" << f.widgetCount
-      << ",\"widgets\":[";
-    for (size_t i = 0; i < f.widgets.size(); ++i) {
-        if (i) j << ",";
-        jwidget(j, f.widgets[i], f.widgets[i].depth);
-    }
-    j << "]}";
-}
-} // namespace
-
-std::string report_text(const AnalysisReport& rep) {
-    std::ostringstream t;
-    t << "==============================================================================\n";
-    t << "UMVP-QT // UniversalMVPUIAlgorithm_QT — GOD STATE QT UI ANALYSIS\n";
-    t << "Qt5 | Qt6 — PDB YOK, saf bellek + derin disassembly\n";
-    t << "==============================================================================\n";
-    t << "Hedef        : " << rep.process.name << " (PID " << rep.process.pid << ")"
-       << (rep.process.arch == Arch::X64 ? " [x64]" : rep.process.arch == Arch::X86 ? " [x86]" : "")
-       << "\n";
-    t << "Qt           : " << rep.qt.major << "." << rep.qt.minor
-       << " ailesi (revision " << rep.qt.revision << ")"
-       << (rep.qt.module.empty() ? "" : "  modul: " + rep.qt.module) << "\n";
-    t << "Dogrulanmis QObject : " << rep.verifiedQObjects
-       << "  | baglanti: " << rep.connectionCount
-       << "  | handler: " << rep.handlerCount << "\n";
-    t << "--- FORMLAR: " << rep.forms.size() << " ";
-    for (size_t i = 0; i < 58; ++i) t << "-";
-    t << "\n";
-    for (size_t fi = 0; fi < rep.forms.size(); ++fi) {
-        const FormInfo& f = rep.forms[fi];
-        t << "[" << fi << "] \"" << (f.objectName.empty() ? f.className : f.objectName)
-          << "\"  (" << f.className << ")"
-          << (f.isActive ? "  [AKTIF]" : "")
-          << (f.visible ? " [GORUNUR]" : " [GIZLI]") << "\n";
-        t << "    nesne=0x" << std::hex << f.object << std::dec
-          << "  rect=(" << f.rect.x << "," << f.rect.y << "," << f.rect.w << "," << f.rect.h << ")"
-          << "  winId=0x" << std::hex << f.winId << std::dec << "\n";
-        t << "    widget'lar (" << f.widgetCount << "):\n";
-        for (size_t wi = 0; wi < f.widgets.size(); ++wi) {
-            const WidgetInfo& w = f.widgets[wi];
-            int depth = w.depth < 0 ? 0 : (w.depth > 24 ? 24 : w.depth);
-            std::string pad((size_t)depth * 2 + 6, ' ');
-            t << pad << wi + 1 << ". " << w.className;
-            if (!w.objectName.empty()) t << " \"" << w.objectName << "\"";
-            if (!w.text.empty()) t << "  text=\"" << w.text << "\""
-                                   << " (guven %" << w.textConfidence << ")";
-            if (w.hasRect)
-                t << "  rect=(" << w.rect.x << "," << w.rect.y << "," << w.rect.w
-                  << "," << w.rect.h << ")";
-            if (w.className == "QComboBox" && !w.comboItems.empty()) {
-                t << "\n" << pad << "   ogeler: ";
-                for (size_t ci = 0; ci < w.comboItems.size(); ++ci) {
-                    if (ci) t << "|";
-                    t << w.comboItems[ci];
+std::string Report::textTree(const AnalysisReport& r) {
+    std::ostringstream o;
+    o << "================ UMVPQT GOD STATE REPORT ================\n";
+    o << "PID: " << r.pid << " (" << r.processName << ")\n";
+    o << "Qt: " << (r.qt.era == QtEra::Qt6 ? "Qt6" : r.qt.era == QtEra::Qt5 ? "Qt5" : "Qt4")
+      << "  surum: " << (r.qt.version.empty() ? "?" : r.qt.version)
+      << "  [" << r.qt.detection << "]\n";
+    o << "Toplam QObject: " << r.totalQObjects << " | Widget: " << r.totalWidgets
+      << " | Form: " << r.forms.size() << "\n";
+    o << "=========================================================\n\n";
+    for (auto& f : r.forms) {
+        o << "FORM: " << (f.windowTitle.empty() ? f.className : f.windowTitle)
+          << "  [class=" << f.className << (f.objectName.empty() ? "" : " name=" + f.objectName) << "]\n";
+        o << "  adres=" << hx(f.address) << "  pos=" << f.x << "," << f.y
+          << "  size=" << f.w << "x" << f.h << "  visible=" << (f.visible ? "EVET" : "HAYIR") << "\n";
+        o << "  widget sayisi: " << f.widgetCount << "\n";
+        for (auto& w : f.widgets) {
+            o << "    + " << w.className;
+            if (!w.objectName.empty()) o << " [name=" << w.objectName << "]";
+            if (!w.text.empty()) o << " text='" << w.text << "'";
+            if (!w.editText.empty()) o << " edit='" << w.editText << "'";
+            o << "  pos=" << w.x << "," << w.y << " size=" << w.w << "x" << w.h
+              << (w.visible ? "" : " [GIZLI]");
+            o << "  @" << hx(w.address) << "\n";
+            if (!w.comboItems.empty()) {
+                o << "      COMBO (" << w.comboItems.size() << "): ";
+                for (size_t i = 0; i < w.comboItems.size() && i < 20; i++) {
+                    o << (i == (size_t)w.comboCurrentIndex ? ">*" : "  ") << w.comboItems[i] << " ";
                 }
-                t << "  secili: " << (w.comboCurrentIndex >= 0 ? w.comboCurrentText : "-");
+                o << "\n      SECILI: " << w.comboCurrentText
+                  << " (index " << w.comboCurrentIndex << ")\n";
             }
-            t << "\n";
-            for (const ConnectionInfo& ci : w.outgoingConnections) {
-                std::string cpad((size_t)depth * 2 + 9, ' ');
-                t << cpad << "olay: " << ci.signalName << " -> "
-                  << (ci.slotName.empty() ? std::string("<functor>") : ci.slotName)
-                  << " [" << ci.connectionType << "]"
-                  << "  handler=0x" << std::hex << ci.slotFunction << std::dec << "\n";
+            // event durumu — yalniz kontrol widget'larinda anlamlidir
+            bool isControl = w.className.find("Button") != std::string::npos ||
+                             w.className.find("CheckBox") != std::string::npos ||
+                             w.className.find("Radio") != std::string::npos ||
+                             w.className.find("ComboBox") != std::string::npos ||
+                             w.className.find("LineEdit") != std::string::npos ||
+                             !w.connections.empty();
+            if (isControl) {
+                o << "      EVENT: " << (w.hasClickHandler ? "VAR" : "YOK (bos buton)");
+                if (w.hasClickHandler && !w.clickHandlerName.empty()) o << " -> " << w.clickHandlerName;
+                o << "\n";
             }
-            if (w.outgoingConnections.empty() && w.handlers.empty() &&
-                w.overriddenVirtuals.empty()) {
-                std::string cpad((size_t)depth * 2 + 9, ' ');
-                t << cpad << "olay: YOK (bagli handler yok)\n";
+            for (auto& c : w.connections) {
+                if (c.signalName.empty() && c.slotSignature.empty()) continue;
+                o << "      CONNECT " << c.signalSignature << " -> " << c.slotSignature
+                  << " [" << c.connectionType << "] @" << hx(c.connection) << "\n";
             }
-            for (const std::string& ov : w.overriddenVirtuals) {
-                std::string cpad((size_t)depth * 2 + 9, ' ');
-                t << cpad << "override: " << ov << "\n";
-            }
-            for (const HandlerInfo& h : w.handlers) {
-                std::string hpad((size_t)depth * 2 + 9, ' ');
-                t << hpad << "handler kod blogu: 0x" << std::hex << h.base << "..0x"
-                  << h.end << std::dec << " (" << h.disasm.instructionCount
-                  << " komut)  [" << h.viaKind << ", guven %" << h.confidence << "]\n";
-            }
-        }
-    }
-    return t.str();
-}
-
-std::string report_json(const AnalysisReport& rep) {
-    std::ostringstream j;
-    j << "{\n\"process\":{\"pid\":" << rep.process.pid
-      << ",\"name\":\"" << jesc(rep.process.name) << "\"},\n";
-    j << "\"qt\":{\"family\":" << (int)rep.qt.family
-      << ",\"revision\":" << rep.qt.revision
-      << ",\"major\":" << rep.qt.major
-      << ",\"minor\":" << rep.qt.minor
-      << ",\"module\":\"" << jesc(rep.qt.module) << "\"},\n";
-    j << "\"stats\":{\"objects\":" << rep.objectCount
-      << ",\"verifiedQObjects\":" << rep.verifiedQObjects
-      << ",\"connections\":" << rep.connectionCount
-      << ",\"handlers\":" << rep.handlerCount << "},\n";
-    j << "\"activeForm\":" << rep.activeForm << ",\n";
-    j << "\"forms\":[";
-    for (size_t i = 0; i < rep.forms.size(); ++i) {
-        if (i) j << ",";
-        jform(j, rep.forms[i], (int)i);
-    }
-    j << "],\n\"allObjects\":[";
-    for (size_t i = 0; i < rep.allObjects.size(); ++i) {
-        if (i) j << ",";
-        jwidget(j, rep.allObjects[i], rep.allObjects[i].depth);
-    }
-    j << "]\n}\n";
-    return j.str();
-}
-
-std::string handler_asm(const HandlerInfo& h) {
-    std::ostringstream a;
-    a << "; handler " << h.ownerClass << "::" << h.methodName << "\n";
-    a << "; range 0x" << std::hex << h.base << " .. 0x" << h.end << std::dec
-      << " (" << (h.end - h.base) << " bytes)\n";
-    a << "; via   " << h.viaKind << " 0x" << std::hex << h.via << std::dec << "\n";
-    for (const std::string& line : h.disasm.lines) a << line << "\n";
-    return a.str();
-}
-
-std::vector<std::string> write_asm_dir(const AnalysisReport& rep, const std::string& dir) {
-    std::vector<std::string> files;
-    int n = 0;
-    for (const FormInfo& f : rep.forms) {
-        for (const WidgetInfo& w : f.widgets) {
-            for (const HandlerInfo& h : w.handlers) {
-                char name[128];
-                std::snprintf(name, sizeof name, "%s/handler_%03d.asm", dir.c_str(), ++n);
-                std::ofstream out(name);
-                if (!out) continue;
-                out << handler_asm(h);
-                files.push_back(name);
+            for (auto& h : w.handlers) {
+                o << "      HANDLER(" << h.kind << ") " << h.name
+                  << "  [" << hx(h.start) << " .. " << hx(h.end) << "] " << h.module << "\n";
             }
         }
+        o << "\n";
     }
-    return files;
+    // sinif envanteri
+    o << "--- SINIF ENVANTERI (" << r.classes.size() << ") ---\n";
+    for (auto& c : r.classes) {
+        if (c.className.empty()) continue;
+        o << "  " << c.className << "  metaObject=" << hx(c.metaObject)
+          << "  metacall=" << hx(c.staticMetacall)
+          << "  metod=" << c.methods.size() << " property=" << c.properties.size();
+        if (!c.superChain.empty()) {
+            o << "  zincir: ";
+            for (size_t i = 0; i < c.superChain.size() && i < 6; i++) o << c.superChain[i] << " <- ";
+        }
+        o << "\n";
+    }
+    return o.str();
+}
+
+std::string Report::json(const AnalysisReport& r) {
+    std::ostringstream o;
+    o << "{\n";
+    o << "  \"pid\": " << r.pid << ", \"process\": " << jstr(r.processName) << ",\n";
+    o << "  \"qt\": { \"present\": " << (r.qt.present ? "true" : "false")
+      << ", \"era\": " << (int)r.qt.era << ", \"version\": " << jstr(r.qt.version)
+      << ", \"revision\": " << r.qt.moRevision << " },\n";
+    o << "  \"totals\": { \"qobjects\": " << r.totalQObjects << ", \"widgets\": " << r.totalWidgets
+      << ", \"forms\": " << r.forms.size() << ", \"classes\": " << r.classes.size()
+      << ", \"connections\": " << r.allConnections.size() << " },\n";
+    o << "  \"forms\": [\n";
+    bool firstForm = true;
+    for (auto& f : r.forms) {
+        if (!firstForm) o << ",\n";
+        firstForm = false;
+        o << "    { \"address\": \"" << hx(f.address) << "\", \"class\": " << jstr(f.className)
+          << ", \"objectName\": " << jstr(f.objectName) << ", \"windowTitle\": " << jstr(f.windowTitle)
+          << ", \"visible\": " << (f.visible ? "true" : "false")
+          << ", \"x\": " << f.x << ", \"y\": " << f.y << ", \"w\": " << f.w << ", \"h\": " << f.h
+          << ", \"widgetCount\": " << f.widgetCount << ", \"widgets\": [\n";
+        bool firstW = true;
+        for (auto& w : f.widgets) {
+            if (!firstW) o << ",\n";
+            firstW = false;
+            o << "      { \"address\": \"" << hx(w.address) << "\", \"class\": " << jstr(w.className)
+              << ", \"objectName\": " << jstr(w.objectName) << ", \"text\": " << jstr(w.text)
+              << ", \"editText\": " << jstr(w.editText)
+              << ", \"x\": " << w.x << ", \"y\": " << w.y << ", \"w\": " << w.w << ", \"h\": " << w.h
+              << ", \"visible\": " << (w.visible ? "true" : "false")
+              << ", \"hasClickHandler\": " << (w.hasClickHandler ? "true" : "false")
+              << ", \"clickHandler\": " << jstr(w.clickHandlerName);
+            if (!w.comboItems.empty()) {
+                o << ", \"comboItems\": [";
+                for (size_t i = 0; i < w.comboItems.size(); i++) {
+                    if (i) o << ", ";
+                    o << jstr(w.comboItems[i]);
+                }
+                o << "], \"comboCurrentIndex\": " << w.comboCurrentIndex
+                  << ", \"comboCurrentText\": " << jstr(w.comboCurrentText);
+            }
+            if (!w.connections.empty()) {
+                o << ", \"connections\": [";
+                bool firstC = true;
+                for (auto& c : w.connections) {
+                    if (!firstC) o << ", ";
+                    firstC = false;
+                    o << "{ \"signal\": " << jstr(c.signalSignature)
+                      << ", \"slot\": " << jstr(c.slotSignature)
+                      << ", \"type\": " << jstr(c.connectionType)
+                      << ", \"sender\": \"" << hx(c.sender) << "\", \"receiver\": \"" << hx(c.receiver) << "\" }";
+                }
+                o << "]";
+            }
+            if (!w.handlers.empty()) {
+                o << ", \"handlers\": [";
+                bool firstH = true;
+                for (auto& h : w.handlers) {
+                    if (!firstH) o << ", ";
+                    firstH = false;
+                    o << "{ \"kind\": " << jstr(h.kind) << ", \"name\": " << jstr(h.name)
+                      << ", \"start\": \"" << hx(h.start) << "\", \"end\": \"" << hx(h.end)
+                      << "\", \"module\": " << jstr(h.module) << " }";
+                }
+                o << "]";
+            }
+            o << " }";
+        }
+        o << "\n    ] }";
+    }
+    o << "\n  ],\n";
+    o << "  \"classes\": [\n";
+    bool firstC2 = true;
+    for (auto& c : r.classes) {
+        if (c.className.empty()) continue;
+        if (!firstC2) o << ",\n";
+        firstC2 = false;
+        o << "    { \"class\": " << jstr(c.className)
+          << ", \"metaObject\": \"" << hx(c.metaObject) << "\""
+          << ", \"metacall\": \"" << hx(c.staticMetacall) << "\""
+          << ", \"super\": [";
+        for (size_t i = 0; i < c.superChain.size(); i++) {
+            if (i) o << ", ";
+            o << jstr(c.superChain[i]);
+        }
+        o << "], \"methods\": [";
+        for (size_t i = 0; i < c.methods.size(); i++) {
+            if (i) o << ", ";
+            o << jstr(c.methods[i].signature.empty() ? c.methods[i].name : c.methods[i].signature);
+        }
+        o << "] }";
+    }
+    o << "\n  ]\n";
+    o << "}\n";
+    return o.str();
 }
 
 } // namespace umvpqt

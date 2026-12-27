@@ -1,230 +1,362 @@
-// =============================================================================
-// UMVP-QT // tools/gen_layout/gen_layout.cpp
-// Emits src/qt_layout_db.h — every offset computed with offsetof() against the
-// replica ABI headers (qtbase 5.15 / 6.8 field order, 1:1). NO hand-written
-// offsets anywhere in the SDK. Mirrors the original UMVP gen_layout approach.
-//   build: g++ -std=c++17 -O2 -I../../include gen_layout.cpp -o gen_layout
-//   run:   ./gen_layout > ../../src/qt_layout_db.h
-// (Compile with -m32 + i686 toolchain to emit x86 tables — sandbox is x64.)
-// =============================================================================
+// UMVPQT GOD STATE — Layout Probe Generator
+// ============================================================================
+//  gen_layout.cpp — QT SDK offsetof probu (XPRO tools/gen_layout mirror'u).
+//  Qt private header'lariyla derlenir ve TAM offsetof/sizeof tablosu uretir.
+//  Cikti: C header — umvpqt CLI bu tabloyu gomer.
+//  Herhangi bir Qt surumune karsi derlenerek o surumun tablosu uretilir.
+//  Ornek (sandbox):
+//    g++ -std=c++17 -fPIC gen_layout.cpp <qt include/lib flags> -o gen_layout
+//    ./gen_layout > qt_layout_db_qt6.h
+// ============================================================================
 #include <cstdio>
 #include <cstddef>
-#include <cstdint>
 
-#include "../../include/umvpqt/qt_layout.h"
-#include "replica/qt5/qt_abi5.h"
-#include "replica/qt6/qt_abi6.h"
+// offsetof private uyelere erisir — askeri cozum: access-control devre disi
+#define private public
+#define protected public
 
-using namespace umvpqt;
-namespace r5 = umvpqt_replica_qt5;
-namespace r6 = umvpqt_replica_qt6;
+#include <QtCore/qglobal.h>
+#include <QtCore/qobject.h>
+#include <QtCore/qobjectdefs.h>
+#include <QtCore/qmetaobject.h>
+#include <QtCore/qstring.h>
+#include <QtCore/qlist.h>
+#include <QtCore/qrect.h>
+#include <QtCore/qnamespace.h>
+#include <QtGui/qstandarditemmodel.h>
 
-// Emit one QtLayout initializer, in the exact field order of QtLayout.
-static void emit_family(const char* name, QtFamily fam) {
-    if (fam == QtFamily::Qt5) {
-        const r5::QObjectData5*      od  = nullptr;
-        const r5::QObjectPrivate5*  op  = nullptr;
-        const r5::QMetaObject5*     mo  = nullptr;
-        const r5::QMetaObjectPrivate5* mop = nullptr;
-        const r5::Connection5*     cn  = nullptr;
-        const r5::ConnectionData5* cd  = nullptr;
-        const r5::QString5*        st  = nullptr;
-        const r5::QListData*       ld  = nullptr;
-        const r5::QWidget5*        qw  = nullptr;
-        const r5::QWidgetData5*   qwd = nullptr;
-        const r5::QListData::Data* ldd = nullptr;
-        std::printf(
-            "constexpr QtLayout QT5_X64 = {\n"
-            "    /* obj_qptr   */ %d, /* obj_parent */ %d, /* obj_children */ %d,"
-            " /* obj_children_size */ %d,\n"
-            "    /* obj_bits   */ %d, /* obj_posted */ %d, /* obj_metaobj_dyn */ %d,"
-            " /* obj_sizeof */ %d,\n"
-            "    /* priv_extra */ %d, /* priv_thread */ %d, /* priv_conn */ %d,"
-            " /* priv_shared */ %d, /* priv_sizeof */ %d,\n"
-            "    /* extra_objectname */ %d, /* extra_objectname_alt */ %d,\n"
-            "    /* mo_superdata */ %d, /* mo_stringdata */ %d, /* mo_data */ %d,"
-            " /* mo_static_metacall */ %d, /* mo_sizeof */ %d,\n"
-            "    /* mop_revision */ %d, /* mop_classname */ %d, /* mop_methodcount */ %d,"
-            " /* mop_methoddata */ %d, /* mop_signalcount */ %d, /* mop_ints_per_method */ %d,\n"
-            "    /* conn_next */ %d, /* conn_prev */ %d, /* conn_nextlist */ %d,"
-            " /* conn_sender */ %d, /* conn_receiver */ %d, /* conn_callfn */ %d,\n"
-            "    /* conn_argtypes */ %d, /* conn_ref */ %d, /* conn_id */ %d,\n"
-            "    /* conn_moffset */ %d, /* conn_mrelative */ %d, /* conn_bits */ %d,"
-            " /* conn_sizeof */ %d,\n"
-            "    /* sv_lists */ %d, /* cd_signalvector */ %d, /* cd_sizeof */ %d,\n"
-            "    /* str_hdr_size */ %d, /* str_hdr_offset */ %d, /* str_obj_size */ %d,\n"
-            "    /* str_ptr */ %d, /* str_size */ %d,\n"
-            "    /* list_begin */ %d, /* list_end */ %d, /* list_array */ %d,\n"
-            "    /* list_ptr */ %d, /* list_size */ %d,\n"
-            "    /* qw_data_ptr */ %d, /* qwd_winid */ %d, /* qwd_flags */ %d,"
-            " /* qwd_crect */ %d, /* qwd_size */ %d,\n"
-            "    /* stringdata_kind */ %d\n"
-            "};\n",
-            offsetof(r5::QObjectData5, q_ptr),
-            offsetof(r5::QObjectData5, parent),
-            offsetof(r5::QObjectData5, children),
-            (int)sizeof(r5::QObjectList5),
-            offsetof(r5::QObjectData5, postedEvents) - 4,  // bitfield word precedes postedEvents
-            offsetof(r5::QObjectData5, postedEvents),
-            offsetof(r5::QObjectData5, metaObjectDyn),
-            (int)sizeof(r5::QObjectData5),
-            offsetof(r5::QObjectPrivate5, extraData),
-            offsetof(r5::QObjectPrivate5, threadData),
-            offsetof(r5::QObjectPrivate5, connections),
-            offsetof(r5::QObjectPrivate5, sharedRefcount),
-            (int)sizeof(r5::QObjectPrivate5),
-            offsetof(r5::ExtraData5, objectName),
-            offsetof(r5::ExtraData5NoUserData, objectName),
-            offsetof(r5::QMetaObject5, superdata),
-            offsetof(r5::QMetaObject5, stringdata),
-            offsetof(r5::QMetaObject5, data),
-            offsetof(r5::QMetaObject5, static_metacall),
-            (int)sizeof(r5::QMetaObject5),
-            offsetof(r5::QMetaObjectPrivate5, revision),
-            offsetof(r5::QMetaObjectPrivate5, className),
-            offsetof(r5::QMetaObjectPrivate5, methodCount),
-            offsetof(r5::QMetaObjectPrivate5, methodData),
-            offsetof(r5::QMetaObjectPrivate5, signalCount),
-            5,   // ints per method entry (rev 8)
-            offsetof(r5::Connection5, next),
-            offsetof(r5::Connection5, prev),
-            offsetof(r5::Connection5, nextConnectionList),
-            offsetof(r5::Connection5, sender),
-            offsetof(r5::Connection5, receiver),
-            offsetof(r5::Connection5, callFunction),
-            offsetof(r5::Connection5, argumentTypes),
-            offsetof(r5::Connection5, ref_),
-            offsetof(r5::Connection5, id),
-            offsetof(r5::Connection5, method_offset),
-            offsetof(r5::Connection5, method_relative),
-            offsetof(r5::Connection5, method_relative) + 2,  // bitfield word (88-4)
-            (int)sizeof(r5::Connection5),
-            (int)sizeof(r5::SignalVector5),
-            offsetof(r5::ConnectionData5, signalVector),
-            (int)sizeof(r5::ConnectionData5),
-            offsetof(r5::QArrayData, size),
-            offsetof(r5::QArrayData, offset),
-            (int)sizeof(r5::QString5),
-            -1, -1,
-            offsetof(r5::QListData::Data, begin),
-            offsetof(r5::QListData::Data, end),
-            offsetof(r5::QListData::Data, array),
-            -1, -1,
-            offsetof(r5::QWidget5, data),
-            offsetof(r5::QWidgetData5, winid),
-            offsetof(r5::QWidgetData5, window_flags),
-            offsetof(r5::QWidgetData5, crect),
-            (int)sizeof(r5::QWidgetData5),
-            0    // stringdata_kind: QByteArrayData entries
-        );
-        (void)od; (void)op; (void)mo; (void)mop; (void)cn; (void)cd;
-        (void)st; (void)ld; (void)qw; (void)qwd; (void)ldd;
-    } else {
-        std::printf(
-            "constexpr QtLayout QT6_X64 = {\n"
-            "    /* obj_qptr   */ %d, /* obj_parent */ %d, /* obj_children */ %d,"
-            " /* obj_children_size */ %d,\n"
-            "    /* obj_bits   */ %d, /* obj_posted */ %d, /* obj_metaobj_dyn */ %d,"
-            " /* obj_sizeof */ %d,\n"
-            "    /* priv_extra */ %d, /* priv_thread */ %d, /* priv_conn */ %d,"
-            " /* priv_shared */ %d, /* priv_sizeof */ %d,\n"
-            "    /* extra_objectname */ %d, /* extra_objectname_alt */ %d,\n"
-            "    /* mo_superdata */ %d, /* mo_stringdata */ %d, /* mo_data */ %d,"
-            " /* mo_static_metacall */ %d, /* mo_sizeof */ %d,\n"
-            "    /* mop_revision */ %d, /* mop_classname */ %d, /* mop_methodcount */ %d,"
-            " /* mop_methoddata */ %d, /* mop_signalcount */ %d, /* mop_ints_per_method */ %d,\n"
-            "    /* conn_next */ %d, /* conn_prev */ %d, /* conn_nextlist */ %d,"
-            " /* conn_sender */ %d, /* conn_receiver */ %d, /* conn_callfn */ %d,\n"
-            "    /* conn_argtypes */ %d, /* conn_ref */ %d, /* conn_id */ %d,\n"
-            "    /* conn_moffset */ %d, /* conn_mrelative */ %d, /* conn_bits */ %d,"
-            " /* conn_sizeof */ %d,\n"
-            "    /* sv_lists */ %d, /* cd_signalvector */ %d, /* cd_sizeof */ %d,\n"
-            "    /* str_hdr_size */ %d, /* str_hdr_offset */ %d, /* str_obj_size */ %d,\n"
-            "    /* str_ptr */ %d, /* str_size */ %d,\n"
-            "    /* list_begin */ %d, /* list_end */ %d, /* list_array */ %d,\n"
-            "    /* list_ptr */ %d, /* list_size */ %d,\n"
-            "    /* qw_data_ptr */ %d, /* qwd_winid */ %d, /* qwd_flags */ %d,"
-            " /* qwd_crect */ %d, /* qwd_size */ %d,\n"
-            "    /* stringdata_kind */ %d\n"
-            "};\n",
-            offsetof(r6::QObjectData6, q_ptr),
-            offsetof(r6::QObjectData6, parent),
-            offsetof(r6::QObjectData6, children),
-            (int)sizeof(r6::QObjectList6),
-            offsetof(r6::QObjectData6, postedEvents) - 4,
-            offsetof(r6::QObjectData6, postedEvents),
-            offsetof(r6::QObjectData6, metaObjectDyn),
-            (int)sizeof(r6::QObjectData6),
-            offsetof(r6::QObjectPrivate6, extraData),
-            offsetof(r6::QObjectPrivate6, threadData),
-            offsetof(r6::QObjectPrivate6, connections),
-            offsetof(r6::QObjectPrivate6, sharedRefcount),
-            (int)sizeof(r6::QObjectPrivate6),
-            offsetof(r6::ExtraData6, objectName),
-            -1,   // no QT_NO_USERDATA alternate in Qt 6
-            offsetof(r6::QMetaObject6, superdata),
-            offsetof(r6::QMetaObject6, stringdata),
-            offsetof(r6::QMetaObject6, data),
-            offsetof(r6::QMetaObject6, static_metacall),
-            (int)sizeof(r6::QMetaObject6),
-            offsetof(r6::QMetaObjectPrivate6, revision),
-            offsetof(r6::QMetaObjectPrivate6, className),
-            offsetof(r6::QMetaObjectPrivate6, methodCount),
-            offsetof(r6::QMetaObjectPrivate6, methodData),
-            offsetof(r6::QMetaObjectPrivate6, signalCount),
-            6,    // ints per method entry (rev >= 9, QMetaMethod::Data::Size = 6)
-            offsetof(r6::Connection6, next),
-            offsetof(r6::Connection6, prev),
-            offsetof(r6::Connection6, nextConnectionList),
-            offsetof(r6::Connection6, sender),
-            offsetof(r6::Connection6, receiver),
-            offsetof(r6::Connection6, callFunction),
-            offsetof(r6::Connection6, argumentTypes),
-            offsetof(r6::Connection6, ref_),
-            offsetof(r6::Connection6, id),
-            offsetof(r6::Connection6, method_offset),
-            offsetof(r6::Connection6, method_relative),
-            offsetof(r6::Connection6, method_relative) + 2,
-            (int)sizeof(r6::Connection6),
-            (int)sizeof(r6::SignalVector6),
-            offsetof(r6::ConnectionData6, signalVector),
-            (int)sizeof(r6::ConnectionData6),
-            0, 0,   // Qt6 QString has no header size/offset fields
-            (int)sizeof(r6::QString6),
-            offsetof(r6::QString6, ptr),
-            offsetof(r6::QString6, size),
-            -1, -1, -1,
-            offsetof(r6::QObjectList6, ptr),
-            offsetof(r6::QObjectList6, size),
-            offsetof(r6::QWidget6, data),
-            offsetof(r6::QWidgetData6, winid),
-            offsetof(r6::QWidgetData6, window_flags),
-            offsetof(r6::QWidgetData6, crect),
-            (int)sizeof(r6::QWidgetData6),
-            1    // stringdata_kind: uint offset/len pairs
-        );
-    }
-}
+#include <QtWidgets/qwidget.h>
+#include <QtCore/qvariant.h>
+
+#include <QtCore/private/qobject_p.h>
+#include <QtCore/private/qmetaobject_p.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+#  include <QtCore/private/qobject_p_p.h>   // Connection yapisinda Qt 6.8'de burada
+#endif
+
+#include <QtWidgets/private/qwidget_p.h>
+#include <QtWidgets/private/qabstractbutton_p.h>
+#include <QtWidgets/private/qlabel_p.h>
+#include <QtWidgets/private/qcombobox_p.h>
+#include <QtWidgets/private/qlineedit_p.h>
+#include <QtWidgets/private/qwidgetlinecontrol_p.h>
+#include <QtGui/private/qstandarditemmodel_p.h>
+
+QT_USE_NAMESPACE
+
+#define P(...) printf(__VA_ARGS__)
+#define OFF(s, m) printf("    { \"%s\", %u },\n", #m, (unsigned)offsetof(s, m))
 
 int main() {
-#if !defined(__x86_64__) && !defined(_M_X64)
-#error "gen_layout: this sandbox emits x64 tables only (build with -m32 for x86)"
+    P("// ==== UMVPQT GOD LAYOUT DB (auto-generated by tools/gen_layout) ====\n");
+    P("// QT_VERSION: %d.%d.%d | QMetaObjectPrivate revision: %d\n",
+      (QT_VERSION >> 16) & 0xff, (QT_VERSION >> 8) & 0xff, QT_VERSION & 0xff,
+      QMetaObjectPrivate::OutputRevision);
+    P("enum { UMVPQT_QT_VERSION_MAJOR = %d, UMVPQT_QT_VERSION_MINOR = %d, "
+      "UMVPQT_MO_REVISION = %d };\n",
+      (QT_VERSION >> 16) & 0xff, (QT_VERSION >> 8) & 0xff,
+      QMetaObjectPrivate::OutputRevision);
+    P("enum { UMVPQT_PTRSIZE = %u };\n", (unsigned)sizeof(void*));
+    P("struct UmvpQtLayoutEntry { const char* name; unsigned off; };\n\n");
+
+    P("// ---- QObjectData ----\n");
+    P("static const UmvpQtLayoutEntry L_QObjectData[] = {\n");
+    OFF(QObjectData, q_ptr);
+    OFF(QObjectData, parent);
+    OFF(QObjectData, children);
+    OFF(QObjectData, postedEvents);
+    OFF(QObjectData, metaObject);
+    P("};\n");
+    P("static const unsigned O_QObjectData_flags_bitfield = %u;\n", (unsigned)(offsetof(QObjectData, postedEvents) - sizeof(int)));
+    P("static const unsigned O_QObjectData_isWidget_bit = 0;\n");
+    P("static const unsigned O_QObjectData_wasDeleted_bit = 2;\n");
+    P("static const unsigned O_QObjectData_isWindow_bit = 6;\n");
+    P("static const unsigned SZ_QObjectData = %u;\n", (unsigned)sizeof(QObjectData));
+
+    P("// ---- QObjectPrivate ----\n");
+    P("static const UmvpQtLayoutEntry L_QObjectPrivate[] = {\n");
+    OFF(QObjectPrivate, extraData);
+    OFF(QObjectPrivate, threadData);
+    OFF(QObjectPrivate, connections);
+    OFF(QObjectPrivate, sharedRefcount);
+    P("};\n");
+    P("static const unsigned O_QObjectPrivate_currentChild = %u;\n", (unsigned)(offsetof(QObjectPrivate, threadData) + sizeof(void*)));
+    P("static const unsigned SZ_QObjectPrivate = %u;\n", (unsigned)sizeof(QObjectPrivate));
+
+    P("// ---- QObjectPrivate::ExtraData ----\n");
+    P("static const UmvpQtLayoutEntry L_QObjectExtraData[] = {\n");
+    OFF(QObjectPrivate::ExtraData, propertyNames);
+    OFF(QObjectPrivate::ExtraData, propertyValues);
+    OFF(QObjectPrivate::ExtraData, runningTimers);
+    OFF(QObjectPrivate::ExtraData, eventFilters);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    OFF(QObjectPrivate::ExtraData, objectName);   // Qt5: duz QString
 #endif
-    std::printf("// ============================================================="
-                "=================\n");
-    std::printf("// GENERATED by tools/gen_layout — DO NOT EDIT BY HAND\n");
-    std::printf("// Qt 5.15 / 6.8 x64 ABI offsets (offsetof against verified replicas)\n"
-                "// ============================================================="
-                "=================\n");
-    std::printf("#include \"umvpqt/qt_layout.h\"\n\nnamespace umvpqt { namespace db {\n\n");
-    emit_family("QT5", QtFamily::Qt5);
-    std::printf("\n");
-    emit_family("QT6", QtFamily::Qt6);
-    std::printf("\nstatic_assert(QT5_X64.obj_qptr == 8, \"qt5 q_ptr\");\n"
-                "static_assert(QT5_X64.conn_sizeof == 88, \"qt5 connection\");\n"
-                "static_assert(QT6_X64.obj_sizeof == 72, \"qt6 QObjectData\");\n"
-                "static_assert(QT6_X64.conn_sizeof == 88, \"qt6 connection\");\n"
-                "static_assert(QT6_X64.str_obj_size == 24, \"qt6 QString\");\n");
-    std::printf("\n} // namespace db\n} // namespace umvpqt\n");
+    P("};\n");
+    P("static const unsigned SZ_QObjectExtraData = %u;\n", (unsigned)sizeof(QObjectPrivate::ExtraData));
+
+    P("// ---- QMetaObject ----\n");
+    P("static const UmvpQtLayoutEntry L_QMetaObject[] = {\n");
+    OFF(QMetaObject, d.superdata);
+    OFF(QMetaObject, d.stringdata);
+    OFF(QMetaObject, d.data);
+    OFF(QMetaObject, d.static_metacall);
+    OFF(QMetaObject, d.relatedMetaObjects);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    OFF(QMetaObject, d.metaTypes);
+#endif
+    P("};\n");
+    P("static const unsigned SZ_QMetaObject = %u;\n", (unsigned)sizeof(QMetaObject));
+    P("static const unsigned QMO_IntsPerMethod = %u;\n",
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      (unsigned)QMetaObjectPrivate::IntsPerMethod);
+#else
+      5u);   // Qt5: name, argc, parameters, tag, flags
+#endif
+    P("static const unsigned QMO_IntsPerProperty = %u;\n",
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      (unsigned)QMetaObjectPrivate::IntsPerProperty);
+#else
+      3u);   // Qt5: name, type, flags
+#endif
+    P("static const unsigned QMO_IntsPerEnum = %u;\n",
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      (unsigned)QMetaObjectPrivate::IntsPerEnum);
+#else
+      5u);
+#endif
+    P("static const unsigned QMO_HeaderInts = %u;\n\n", (unsigned)MetaObjectPrivateFieldCount);
+
+    P("// ---- Connection (signal-slot) ----\n");
+    P("static const UmvpQtLayoutEntry L_Connection[] = {\n");
+    OFF(QObjectPrivate::Connection, prev);
+    OFF(QObjectPrivate::Connection, nextConnectionList);
+    OFF(QObjectPrivate::Connection, prevConnectionList);
+    OFF(QObjectPrivate::Connection, sender);
+    OFF(QObjectPrivate::Connection, receiver);
+    OFF(QObjectPrivate::Connection, receiverThreadData);
+    OFF(QObjectPrivate::Connection, callFunction);
+    OFF(QObjectPrivate::Connection, argumentTypes);
+    OFF(QObjectPrivate::Connection, ref_);
+    OFF(QObjectPrivate::Connection, id);
+    OFF(QObjectPrivate::Connection, method_offset);
+    OFF(QObjectPrivate::Connection, method_relative);
+    P("};\n");
+    P("static const unsigned SZ_Connection = %u;\n", (unsigned)sizeof(QObjectPrivate::Connection));
+
+    P("// ---- ConnectionData / SignalVector ----\n");
+    P("static const UmvpQtLayoutEntry L_ConnectionData[] = {\n");
+    OFF(QObjectPrivate::ConnectionData, currentConnectionId);
+    OFF(QObjectPrivate::ConnectionData, ref);
+    OFF(QObjectPrivate::ConnectionData, signalVector);
+    OFF(QObjectPrivate::ConnectionData, senders);
+    OFF(QObjectPrivate::ConnectionData, currentSender);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_SignalVector[] = {\n");
+    OFF(QObjectPrivate::SignalVector, next);
+    OFF(QObjectPrivate::SignalVector, allocated);
+    P("};\n");
+    P("static const unsigned O_SignalVector_lists = %u;\n", (unsigned)sizeof(QObjectPrivate::SignalVector));
+    P("static const unsigned SZ_ConnectionList = %u;\n\n", (unsigned)sizeof(QObjectPrivate::ConnectionList));
+
+    P("// ---- QString / QList ----\n");
+    P("static const unsigned SZ_QString = %u;\n", (unsigned)sizeof(QString));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    P("static const unsigned O_QString_d = %u;\n", (unsigned)offsetof(QString, d.d));
+    P("static const unsigned O_QString_ptr = %u;\n", (unsigned)offsetof(QString, d.ptr));
+    P("static const unsigned O_QString_size = %u;\n", (unsigned)offsetof(QString, d.size));
+#else
+    P("// Qt5: QString = { QStringData *d } tek isaretcidir; QStringData(QArrayData) { ref(4) size(4) alloc(4) offset(8) }\n");
+#endif
+    P("static const unsigned SZ_QList = %u;\n", (unsigned)sizeof(QList<QObject*>));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    P("static const unsigned O_QList_d = 0;\n");
+    P("static const unsigned O_QList_ptr = %u;\n", (unsigned)offsetof(QArrayDataPointer<QObject*>, ptr));
+    P("static const unsigned O_QList_size = %u;\n", (unsigned)offsetof(QArrayDataPointer<QObject*>, size));
+#else
+    // Qt5: QList = { QListData d } — veri d icinde QArrayData basligi + offset ile erisilir
+    P("static const unsigned O_QList_d = %u;\n", (unsigned)offsetof(QList<QObject*>, d));
+    P("static const unsigned SZ_QListData = %u;\n", (unsigned)sizeof(QListData));
+    P("static const unsigned O_QListData_d = %u;\n", (unsigned)offsetof(QListData, d));
+#endif
+
+    P("// ---- QArrayData ----\n");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    P("static const unsigned O_QArrayData_ref = 0;\n");
+    P("static const unsigned O_QArrayData_flags = 4;\n");
+    P("static const unsigned O_QArrayData_alloc = 8;\n");
+    P("static const unsigned SZ_QArrayData = 16;\n");
+#else
+    P("static const unsigned O_QArrayData_ref = 0;\n");
+    P("static const unsigned O_QArrayData_size = 4;\n");
+    P("static const unsigned O_QArrayData_alloc = 8;\n");
+    P("static const unsigned O_QArrayData_offset = 16;\n");
+    P("static const unsigned SZ_QArrayData = 24;\n");
+#endif
+    P("\n");
+
+    P("// ---- QWidgetData ----\n");
+    P("static const UmvpQtLayoutEntry L_QWidgetData[] = {\n");
+    OFF(QWidgetData, winid);
+    OFF(QWidgetData, widget_attributes);
+    OFF(QWidgetData, window_flags);
+    OFF(QWidgetData, crect);
+    OFF(QWidgetData, pal);
+    OFF(QWidgetData, fnt);
+    OFF(QWidgetData, wrect);
+    P("};\n");
+    P("static const unsigned SZ_QWidgetData = %u;\n", (unsigned)sizeof(QWidgetData));
+    P("static const unsigned SZ_QWidget = %u;\n\n", (unsigned)sizeof(QWidget));
+
+    P("// ---- QWidgetPrivate ----\n");
+    P("static const UmvpQtLayoutEntry L_QWidgetPrivate[] = {\n");
+    OFF(QWidgetPrivate, extra);
+    OFF(QWidgetPrivate, focus_next);
+    OFF(QWidgetPrivate, focus_prev);
+    OFF(QWidgetPrivate, focus_child);
+    OFF(QWidgetPrivate, layout);
+    OFF(QWidgetPrivate, needsFlush);
+    OFF(QWidgetPrivate, redirectDev);
+    OFF(QWidgetPrivate, widgetItem);
+    OFF(QWidgetPrivate, extraPaintEngine);
+    OFF(QWidgetPrivate, polished);
+    OFF(QWidgetPrivate, graphicsEffect);
+    OFF(QWidgetPrivate, imHints);
+    OFF(QWidgetPrivate, opaqueChildren);
+    OFF(QWidgetPrivate, dirty);
+    OFF(QWidgetPrivate, toolTip);
+    OFF(QWidgetPrivate, statusTip);
+    OFF(QWidgetPrivate, whatsThis);
+    OFF(QWidgetPrivate, accessibleName);
+    OFF(QWidgetPrivate, accessibleDescription);
+    OFF(QWidgetPrivate, hd);
+    OFF(QWidgetPrivate, data);
+    OFF(QWidgetPrivate, size_policy);
+    OFF(QWidgetPrivate, locale);
+    OFF(QWidgetPrivate, redirectOffset);
+    OFF(QWidgetPrivate, actions);
+    OFF(QWidgetPrivate, high_attributes);
+    P("};\n");
+    P("static const unsigned SZ_QWidgetPrivate = %u;\n\n", (unsigned)sizeof(QWidgetPrivate));
+
+    P("// ---- QWExtra / QTLWExtra ----\n");
+    P("static const UmvpQtLayoutEntry L_QWExtra[] = {\n");
+    OFF(QWExtra, topextra);
+    OFF(QWExtra, glContext);
+    OFF(QWExtra, styleSheet);
+    OFF(QWExtra, minw);
+    OFF(QWExtra, minh);
+    OFF(QWExtra, maxw);
+    OFF(QWExtra, maxh);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_QTLWExtra[] = {\n");
+    OFF(QTLWExtra, icon);
+    OFF(QTLWExtra, repaintManager);
+    OFF(QTLWExtra, backingStore);
+    OFF(QTLWExtra, sharedPainter);
+    OFF(QTLWExtra, window);
+    OFF(QTLWExtra, caption);
+    OFF(QTLWExtra, iconText);
+    OFF(QTLWExtra, role);
+    OFF(QTLWExtra, filePath);
+    P("};\n");
+    P("static const unsigned SZ_QTLWExtra = %u;\n\n", (unsigned)sizeof(QTLWExtra));
+
+    P("// ---- QAbstractButtonPrivate ----\n");
+    P("static const UmvpQtLayoutEntry L_QAbstractButtonPrivate[] = {\n");
+    OFF(QAbstractButtonPrivate, text);
+    OFF(QAbstractButtonPrivate, icon);
+    OFF(QAbstractButtonPrivate, iconSize);
+    OFF(QAbstractButtonPrivate, group);
+    OFF(QAbstractButtonPrivate, autoRepeatDelay);
+    OFF(QAbstractButtonPrivate, autoRepeatInterval);
+    P("};\n");
+    P("static const unsigned SZ_QAbstractButtonPrivate = %u;\n\n", (unsigned)sizeof(QAbstractButtonPrivate));
+
+    P("// ---- QLabelPrivate ----\n");
+    P("static const UmvpQtLayoutEntry L_QLabelPrivate[] = {\n");
+    OFF(QLabelPrivate, text);
+    P("};\n\n");
+
+    P("// ---- QComboBoxPrivate ----\n");
+    P("static const UmvpQtLayoutEntry L_QComboBoxPrivate[] = {\n");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    OFF(QComboBoxPrivate, modelConnections);
+#endif
+    OFF(QComboBoxPrivate, model);
+    OFF(QComboBoxPrivate, lineEdit);
+    OFF(QComboBoxPrivate, container);
+    OFF(QComboBoxPrivate, currentIndex);
+    OFF(QComboBoxPrivate, root);
+    OFF(QComboBoxPrivate, placeholderText);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    OFF(QComboBoxPrivate, currentText);
+#endif
+    OFF(QComboBoxPrivate, hoverRect);
+    OFF(QComboBoxPrivate, iconSize);
+    OFF(QComboBoxPrivate, minimumSizeHint);
+    OFF(QComboBoxPrivate, sizeHint);
+    OFF(QComboBoxPrivate, insertPolicy);
+    OFF(QComboBoxPrivate, sizeAdjustPolicy);
+    OFF(QComboBoxPrivate, minimumContentsLength);
+    OFF(QComboBoxPrivate, indexBeforeChange);
+    OFF(QComboBoxPrivate, maxVisibleItems);
+    OFF(QComboBoxPrivate, maxCount);
+    OFF(QComboBoxPrivate, modelColumn);
+    OFF(QComboBoxPrivate, placeholderIndex);
+    P("};\n");
+    P("static const unsigned SZ_QComboBoxPrivate = %u;\n\n", (unsigned)sizeof(QComboBoxPrivate));
+
+    P("// ---- QLineEditPrivate / QWidgetLineControl ----\n");
+    P("static const UmvpQtLayoutEntry L_QLineEditPrivate[] = {\n");
+    OFF(QLineEditPrivate, control);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_QWidgetLineControl[] = {\n");
+    OFF(QWidgetLineControl, m_text);
+    OFF(QWidgetLineControl, m_cursor);
+    OFF(QWidgetLineControl, m_selstart);
+    OFF(QWidgetLineControl, m_selend);
+    P("};\n\n");
+
+    P("// ---- QStandardItem ----\n");
+    P("static const UmvpQtLayoutEntry L_QStandardItemPrivate[] = {\n");
+    OFF(QStandardItemPrivate, values);
+    OFF(QStandardItemPrivate, children);
+    OFF(QStandardItemPrivate, model);
+    OFF(QStandardItemPrivate, parent);
+    OFF(QStandardItemPrivate, rows);
+    OFF(QStandardItemPrivate, columns);
+    OFF(QStandardItemPrivate, q_ptr);
+    OFF(QStandardItemPrivate, lastKnownIndex);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_QStandardItemData[] = {\n");
+    OFF(QStandardItemData, role);
+    OFF(QStandardItemData, value);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_QStandardItemModelPrivate[] = {\n");
+    OFF(QStandardItemModelPrivate, root);
+    P("};\n");
+    P("static const unsigned SZ_QStandardItemPrivate = %u;\n\n", (unsigned)sizeof(QStandardItemPrivate));
+
+    P("// ---- QModelIndex ----\n");
+    P("static const UmvpQtLayoutEntry L_QPersistentModelIndex[] = {\n");
+    OFF(QPersistentModelIndex, d);
+    P("};\n");
+    P("static const UmvpQtLayoutEntry L_QModelIndex[] = {\n");
+    OFF(QModelIndex, r);
+    OFF(QModelIndex, c);
+    OFF(QModelIndex, i);
+    OFF(QModelIndex, m);
+    P("};\n");
+    P("static const unsigned SZ_QModelIndex = %u;\n\n", (unsigned)sizeof(QModelIndex));
+
+    P("// ---- QVariant ----\n");
+    P("static const unsigned O_QVariant_d = %u;\n", (unsigned)offsetof(QVariant, d));
+    P("static const unsigned SZ_QVariant = %u;\n\n", (unsigned)sizeof(QVariant));
+
+    P("// ---- Attribute sabitleri (gorunurluk: WA_WState_Visible) ----\n");
+    P("static const unsigned WA_WState_Visible = %u;\n", (unsigned)(size_t)Qt::WA_WState_Visible);
+    P("static const unsigned WA_WState_Hidden = %u;\n", (unsigned)(size_t)Qt::WA_WState_Hidden);
+    P("static const unsigned WA_Mapped = %u;\n", (unsigned)(size_t)Qt::WA_Mapped);
     return 0;
 }

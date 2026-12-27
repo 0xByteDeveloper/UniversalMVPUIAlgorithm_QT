@@ -1,0 +1,78 @@
+================ UMVPQT ENTTEGRASYON TESTLERI ================
+
+--- Qt6 hedefi ---
+  [PASS] rapor uretildi
+  [PASS] Qt6 tam surum tespiti (qVersion disasm)
+  [PASS] Form1 (AnaPencere) bulundu
+  [PASS] Form sinif + objectName
+  [PASS] Form2 (AyarDialog) agacta
+  [PASS] btnEventli tespit
+  [PASS] btnBos (bos buton) tespit
+  [PASS] lblBaslik tespit
+  [PASS] editAd (QLineEdit) tespit
+  [PASS] comboSeviye tespit
+  [PASS] chkOtomatik tespit
+  [PASS] MyCanvas (ozel paintEvent widget'i) tespit
+  [PASS] buton text okuma
+  [PASS] bos buton text okuma
+  [PASS] QLineEdit metni (QWidgetLineControl)
+  [PASS] form geometry (420x420)
+  [PASS] gorunurluk tespiti
+  [PASS] combobox item sayisi (4)
+  [PASS] combobox item metni
+  [PASS] combobox SECILI deger + index
+  [PASS] 4 item tam liste
+  [PASS] clicked->onBtnEventli baglantisi
+  [PASS] clicked->onKaydet baglantisi
+  [PASS] slot handler kod adresi
+  [PASS] checkbox slot handler
+  [PASS] MyCanvas paintEvent OVERRIDE adresi
+  [PASS] btnBos: event YOK dogrulandi (bos buton)
+  [PASS] btnEventli: EVENT VAR dogrulandi
+  [PASS] AnaPencere staticMetaObject cozumlu
+  [PASS] AnaPencere sinif zinciri
+  [PASS] QPushButton sinif zinciri
+  [PASS] JSON rapor uretildi
+  [PASS] JSON gecerli
+  [PASS] asm dump (126 dosya)
+  [PASS] asm icerigi gercek komutlar
+  --- monitor testi ---
+  [PASS] monitor dongusu calisti
+
+--- Qt5 hedefi ---
+  [PASS] rapor uretildi
+  [PASS] Qt5 tam surum tespiti (qVersion disasm)
+  [PASS] Form1 (AnaPencere) bulundu
+  [PASS] Form sinif + objectName
+  [PASS] Form2 (AyarDialog) agacta
+  [PASS] btnEventli tespit
+  [PASS] btnBos (bos buton) tespit
+  [PASS] lblBaslik tespit
+  [PASS] editAd (QLineEdit) tespit
+  [PASS] comboSeviye tespit
+  [PASS] chkOtomatik tespit
+  [PASS] MyCanvas (ozel paintEvent widget'i) tespit
+  [PASS] buton text okuma
+  [PASS] bos buton text okuma
+  [PASS] QLineEdit metni (QWidgetLineControl)
+  [PASS] form geometry (420x420)
+  [PASS] gorunurluk tespiti
+  [PASS] combobox item sayisi (4)
+  [PASS] combobox item metni
+  [PASS] combobox SECILI deger + index
+  [PASS] 4 item tam liste
+  [PASS] clicked->onBtnEventli baglantisi
+  [PASS] slot handler kod adresi
+  [PASS] checkbox slot handler
+  [PASS] btnBos: event YOK dogrulandi (bos buton)
+  [PASS] btnEventli: EVENT VAR dogrulandi
+  [PASS] AnaPencere staticMetaObject cozumlu
+  [PASS] AnaPencere sinif zinciri
+  [PASS] QPushButton sinif zinciri
+  [PASS] JSON rapor uretildi
+  [PASS] JSON gecerli
+  [PASS] asm dump (36 dosya)
+  [PASS] asm icerigi gercek komutlar
+
+================ SONUC: PASS=69 FAIL=0 ================
+TUM TESTLER GECTI — GOD STATE

@@ -1,179 +1,167 @@
-// =============================================================================
-// UMVP-QT // UniversalMVPUIAlgorithm_QT — include/umvpqt/types.h
-// Data model of the analysis report (forms, widgets, events, handlers).
-// =============================================================================
+// UMVPQT GOD STATE — SDK Types
+// ============================================================================
+//  UniversalMVPUIAlgorithm_QT — Qt process'lerinin harici (external) bellek
+//  analiziyle formlarini/widget'larini/event'lerini tespit eden GOD SDK.
+//  Veri modeli (XPRO types.h tarzi).
+// ============================================================================
 #pragma once
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <map>
 #include <optional>
-
-#include "qt_layout.h"
 
 namespace umvpqt {
 
-enum class Arch { Unknown, X64, X86 };
+typedef uint64_t Addr;
 
-struct ProcessInfo {
-    uint32_t pid = 0;
-    std::string name;
-    Arch arch = Arch::Unknown;
+enum class QtEra { Unknown, Qt4, Qt5, Qt6 };
+
+struct QtInfo {
+    bool        present = false;
+    QtEra       era = QtEra::Unknown;
+    std::string version;             // "6.8.2" (qVersion'dan veya imzadan)
+    std::string coreModule;          // Qt Core modul yolu
+    std::string widgetsModule;
+    int         moRevision = 0;       // metaobject data revision (7,8,9..12)
+    std::string detection;           // nasil bulundu
 };
 
-// --- meta object model --------------------------------------------------------
-enum class MetaMethodType { Signal, Slot, Method, Constructor, Unknown };
+// ---- Bellek bolgesi ----
+struct MemRegion {
+    Addr  start = 0, end = 0;        // [start, end)
+    Addr  fileOffset = 0;            // dosya eslemmesi offseti
+    bool  read = false, write = false, exec = false;
+    bool  priv = false;              // private (heap/stack gibi)
+    std::string path;                // bos = anonim
+};
 
-inline const char* to_string(MetaMethodType t) {
-    switch (t) {
-    case MetaMethodType::Signal: return "signal";
-    case MetaMethodType::Slot:   return "slot";
-    case MetaMethodType::Method: return "method";
-    case MetaMethodType::Constructor: return "constructor";
-    default: return "?";
-    }
-}
+// ---- Modul ----
+struct Symbol {
+    Addr        address = 0;
+    std::string name;
+    char        type = 0;            // T=tекст/data kod, D=data, W=weak...
+};
 
+struct Module {
+    Addr        base = 0;
+    Addr        end = 0;
+    Addr        size = 0;
+    std::string name;                // libQt6Core.so.6 / game.exe
+    std::string path;
+    bool        isQt = false;
+    bool        isMainExe = false;
+    std::vector<Symbol> symbols;     // sirali (address'e gore)
+};
+
+// ---- QString okuma sonucu ----
+struct QtStr { std::string utf8; Addr dataPtr = 0; int64_t size = -1; bool valid = false; };
+
+// ---- MetaObject bilgisi ----
 struct MetaMethod {
-    std::string name;              // e.g. "clicked"
-    std::string signature;          // e.g. "clicked(bool)"
-    MetaMethodType type = MetaMethodType::Unknown;
-    std::string access;             // private/protected/public
-    std::vector<std::string> paramTypes;
-    std::vector<std::string> paramNames;
-    int localIndex = -1;            // index within owner class methodData
-    int absoluteIndex = -1;         // method_offset + local
-    std::string ownerClass;         // resolved owning class in the chain
-    Address metaObject = 0;
-    Address staticMetacall = 0;     // owner metaobject's static_metacall fn
-    int flags = 0;
+    std::string name;        // "clicked"
+    std::string signature;   // "clicked(bool)"
+    uint32_t    flags = 0;   // MethodFlags
+    int         parameterCount = 0;
+    bool        isSignal = false, isSlot = false;
+    Addr        codeAddress = 0;    // metacall switch cozumunden (varsa)
+    std::string moduleOfCode;       // handler'in modulu
 };
 
 struct MetaProperty {
     std::string name;
     std::string type;
-    int localIndex = -1;
-    std::string ownerClass;
-    Address metaObject = 0;
-    int flags = 0;
-    bool readable = false, writable = false;
+    uint32_t    flags = 0;
+    bool        readable = false, writable = false;
 };
 
-struct MetaClass {
-    std::string className;
-    Address metaObject = 0;
-    int revision = -1;
-    int methodCount = 0, signalCount = 0, propertyCount = 0;
-    std::vector<MetaMethod> methods;     // local methods only
-    std::vector<MetaProperty> properties; // local properties only
-    Address superMetaObject = 0;
-    std::string superClassName;
+struct MetaClassInfo {
+    Addr              metaObject = 0;      // &staticMetaObject
+    Addr              staticMetacall = 0;  // qt_static_metacall fn ptr
+    std::string       className;           // "MainWindow"
+    std::string       classNameResolved;   // RTTI'dan (Q_OBJECT'suz turetme)
+    std::vector<std::string> superChain;  // QObject'a kadar
+    std::vector<MetaMethod>  methods;
+    std::vector<MetaProperty> properties;
+    const class ModuleInfo* owner = nullptr; // doluysa Qt modulu
+    int               signalCount = 0;
+    bool              fromQtModule = false;
+    std::map<int, Addr> methodCode;        // metacall cozumlemesi: idx -> kod adresi
 };
 
-// --- connections --------------------------------------------------------------
+// ---- Event / connection ----
 struct ConnectionInfo {
-    Address connection = 0;
-    Address sender = 0;
-    Address receiver = 0;           // 0 => disconnected/lambda w/o receiver ctx
-    int signalIndex = -1;           // absolute signal index
-    std::string signalName;         // resolved ("" if unresolved)
-    std::string signalOwnerClass;
-    int slotMethodIndex = -1;        // absolute (method_offset+relative)
-    std::string slotName;
-    std::string slotOwnerClass;
-    bool isSlotObject = false;      // functor/lambda connection
-    Address slotObject = 0;
-    Address callFunction = 0;       // receiver static_metacall (non-functor)
-    Address slotFunction = 0;       // resolved handler entry (slot body or impl)
-    std::string connectionType;     // auto/direct/queued/blocking
-    uint32_t id = 0;
+    Addr        connection = 0;
+    Addr        sender = 0, receiver = 0;
+    std::string signalName;          // "clicked" + signal index
+    int         signalIndex = -1;
+    std::string signalSignature;
+    std::string slotSignature;       // "on_btn_clicked()" — metaobject'dan
+    int         slotMethodIndex = -1; // method_offset+relative
+    Addr        slotCode = 0;        // PMF baglantilarinda gercek fonksiyon adresi
+    Addr        callFunction = 0;    // receiver sinifinin qt_static_metacall
+    bool        isSlotObject = false; // functor/lambda baglantisi
+    std::string connectionType;      // auto/direct/queued/blocking
 };
 
-// --- widgets ------------------------------------------------------------------
-struct Rect { int x = 0, y = 0, w = 0, h = 0; };
-
-struct DisasmBlock {
-    Address base = 0, end = 0;
-    std::vector<std::string> lines;  // one instruction per line
-    size_t instructionCount = 0;
-};
-
-struct HandlerInfo {
-    std::string ownerClass;
-    std::string methodName;         // slot/override name
-    Address entry = 0;               // resolved function address
-    Address base = 0, end = 0;      // [base,end) code range
-    DisasmBlock disasm;
-    Address via = 0;                 // static_metacall / vtable slot used
-    std::string viaKind;             // "qt_static_metacall" / "vtable-slot" / "slot-object"
-    int confidence = 0;              // 0..100
-};
-
+// ---- Form (top-level widget) ----
 struct WidgetInfo {
-    Address object = 0;
-    Address vtable = 0;
-    std::string className;           // most-derived class name
-    std::vector<std::string> classChain; // derived -> base
+    Addr        address = 0;
+    Addr        vtable = 0;
+    std::string className;           // "MainWindow" veya "QPushButton"
+    std::string classNameResolved;   // vtable/metaobject'dan
     std::string objectName;
-    // widget visuals (memory mode)
-    Rect rect;                        // crect (exact for QWidget)
-    bool hasRect = false;
-    uint64_t winId = 0;
-    int windowFlags = 0;
-    bool visible = false;             // in_show heuristic + flags
-    bool isWidget = false;
-    bool isWindow = false;
-    // text heuristics (QAbstractButton/QLabel/QLineEdit best-effort)
-    std::string text;
-    int textConfidence = 0;
-    // combobox specifics
-    std::vector<std::string> comboItems;   // via invoke path / heuristic
-    int comboCurrentIndex = -1;
+    std::string text;                // buton texti / label texti
+    std::string windowTitle;
+    int         x = 0, y = 0, w = 0, h = 0;  // crect
+    int         globalX = 0, globalY = 0;
+    bool        visible = false;
+    bool        topLevel = false;
+    Addr        parent = 0;
+    std::vector<Addr> children;
+    // event tespiti
+    std::vector<ConnectionInfo> connections;   // bu widget'in SINYALLERINE baglananlar
+    bool        hasClickHandler = false;
+    std::string clickHandlerName;
+    // handler code
+    struct Handler {
+        std::string kind;      // "slot" | "override" (paintEvent vb.)
+        std::string name;      // "on_btn_clicked()" / "paintEvent"
+        Addr        start = 0, end = 0;   // [start, end)
+        std::string module;
+    };
+    std::vector<Handler> handlers;
+    // combobox icerigi
+    std::vector<std::string> comboItems;
+    int         comboCurrentIndex = -1;
     std::string comboCurrentText;
-    int comboConfidence = 0;
-    // event / handler knowledge
-    std::vector<ConnectionInfo> outgoingConnections; // signals OF this widget
-    std::vector<ConnectionInfo> incomingConnections; // slots OF this widget
-    bool hasEventHandlers = false;     // ANY handler found (connection or override)
-    std::vector<HandlerInfo> handlers;  // resolved handlers w/ code ranges
-    std::vector<std::string> overriddenVirtuals; // vtable overrides vs base class
-    std::vector<MetaProperty> metaProperties;
-    Address metaObject = 0;
-    Address staticMetacall = 0;
-    int depth = 0;                    // tree depth
-    Address parentObject = 0;
+    // line edit
+    std::string editText;
+    std::string toolTip;
 };
 
 struct FormInfo {
-    std::string className;             // QMainWindow / QDialog / custom
+    Addr        address = 0;
+    std::string className;
     std::string objectName;
-    Address object = 0;
-    Rect rect;
-    uint64_t winId = 0;
-    bool isActive = false;             // foreground heuristic
-    bool visible = false;
-    std::vector<WidgetInfo> widgets;   // recursive children (widgets only)
-    int widgetCount = 0;
-    std::vector<Address> allChildren; // every QObject in subtree
-};
-
-struct InvokeResult {
-    bool ok = false;
-    std::string detail;
-    Address calledFn = 0;
-    std::string strategy;              // qt_static_metacall / signal-emit / vtable
+    std::string windowTitle;
+    bool        visible = false;
+    int         x = 0, y = 0, w = 0, h = 0;
+    int         widgetCount = 0;
+    std::vector<WidgetInfo> widgets;  // cocuk agaci duz liste (depth ile)
 };
 
 struct AnalysisReport {
-    ProcessInfo process;
-    QtVersion qt;
+    uint64_t    pid = 0;
+    std::string processName;
+    QtInfo      qt;
+    int         totalQObjects = 0;
+    int         totalWidgets = 0;
     std::vector<FormInfo> forms;
-    int activeForm = -1;               // index into forms
-    std::vector<WidgetInfo> allObjects; // flat list of every QObject found
-    int objectCount = 0;
-    int connectionCount = 0;
-    int handlerCount = 0;
-    // stats for verification
-    int verifiedQObjects = 0;
+    std::vector<MetaClassInfo> classes;   // tespit edilen tum meta class'lar
+    std::vector<ConnectionInfo> allConnections;
+    // monitor diff modu
+    std::string diffSummary;
 };
 
 } // namespace umvpqt

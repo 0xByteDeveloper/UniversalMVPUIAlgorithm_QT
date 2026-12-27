@@ -1,22 +1,20 @@
-// =============================================================================
-// UMVP-QT // UniversalMVPUIAlgorithm_QT — include/umvpqt/report.h
-// Text report (XPRO banner style) + JSON report + per-handler .asm dumps.
-// =============================================================================
+// UMVPQT GOD STATE — Report (text tree + JSON)
+// ============================================================================
+//  XPRO report.h tarzi: konsol agaci, dosya raporu, JSON.
+// ============================================================================
 #pragma once
-#include <string>
-#include <vector>
-
 #include "types.h"
+#include <string>
 
 namespace umvpqt {
 
-std::string report_text(const AnalysisReport& rep);
-std::string report_json(const AnalysisReport& rep);
-// one .asm file content per handler
-std::string handler_asm(const HandlerInfo& h);
-
-// write all handler asm files into dir; returns filenames
-std::vector<std::string> write_asm_dir(const AnalysisReport& rep,
-                                       const std::string& dir);
+struct Report {
+    // konsol/tree metni uret
+    static std::string textTree(const AnalysisReport& r);
+    // JSON uret
+    static std::string json(const AnalysisReport& r);
+    // ozet satiri
+    static std::string summary(const AnalysisReport& r);
+};
 
 } // namespace umvpqt

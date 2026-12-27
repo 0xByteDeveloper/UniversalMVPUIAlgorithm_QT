@@ -1,373 +1,533 @@
-// =============================================================================
-// UMVP-QT // src/qt_scan.cpp — QObject discovery + tree + widget visuals.
-// Invariant chain (XPRO methodology applied to Qt):
-//   object --+-- vtable in exec memory
-//           +-- vtable[2] = metaObject() thunk --(disasm)--> QMetaObject
-//           +-- QMetaObjectPrivate header sane (revision 7..12, counts bounded)
-//           +-- object+8 = d_ptr; d_ptr->q_ptr == object        (STRONG)
-//           +-- children list parses with bounded count
-// =============================================================================
+// UMVPQT GOD STATE — Detection + Instance Scan + Class Registry (impl)
+// ============================================================================
+//  GOD invaryant: her QObject icin *(obj + ptr) = d ve *(d + 8*ptrW) = obj.
+//  Vtable'dan sinif: (1) Qt sembol vtable tablosu, (2) metaObject thunk.
+// ============================================================================
 #include "umvpqt/qt_scan.h"
-#include "umvpqt/disasm.h"
-
-#include <algorithm>
 #include <cstring>
+#include <algorithm>
+#include <capstone/capstone.h>
 
 namespace umvpqt {
 
-const char* ObjectScanner::vtableSlotName(int slot) {
-    switch (slot) {
-    case 0: return "~dtor";
-    case 1: return "~dtor(deleting)";
-    case 2: return "metaObject";
-    case 3: return "qt_metacast";
-    case 4: return "qt_metacall";
-    case 5: return "event";
-    case 6: return "eventFilter";
-    case 7: return "timerEvent";
-    case 8: return "childEvent";
-    case 9: return "customEvent";
-    case 10: return "connectNotify";
-    case 11: return "disconnectNotify";
-    // QWidget virtuals (approximate ordering)
-    case 12: return "paintEngine";
-    case 13: return "paintEvent";
-    case 14: return "mousePressEvent";
-    case 15: return "mouseReleaseEvent";
-    case 16: return "mouseDoubleClickEvent";
-    case 17: return "mouseMoveEvent";
-    case 18: return "keyPressEvent";
-    case 19: return "keyReleaseEvent";
-    case 20: return "focusInEvent";
-    case 21: return "focusOutEvent";
-    case 22: return "enterEvent";
-    case 23: return "leaveEvent";
-    case 24: return "moveEvent";
-    case 25: return "resizeEvent";
-    case 26: return "closeEvent";
-    case 27: return "contextMenuEvent";
-    case 28: return "wheelEvent";
-    case 29: return "actionEvent";
-    default: return nullptr;
+
+// Intel CET on eki endbr64 (F3 0F 1E FA) ve nop paddingsini atla
+static int skipPrefix(const uint8_t* code, int len) {
+    int off = 0;
+    while (off + 4 <= len && code[off] == 0xF3 && code[off+1] == 0x0F && code[off+2] == 0x1E && code[off+3] == 0xFA)
+        off += 4;   // endbr64
+    while (off + 1 <= len && code[off] == 0x90) off += 1;   // nop
+    return off;
+}
+
+// V307-3: bellekte alt-dizi ara (memmem yerine taşınabilir yardımcı)
+static const void* findSub(const void* hay, size_t hayLen, const void* nd, size_t ndLen) {
+    if (ndLen == 0 || hayLen < ndLen) return nullptr;
+    const uint8_t* h = (const uint8_t*)hay;
+    const uint8_t* n = (const uint8_t*)nd;
+    for (size_t i = 0; i + ndLen <= hayLen; i++) {
+        if (h[i] == n[0] && memcmp(h + i, n, ndLen) == 0) return h + i;
     }
+    return nullptr;
 }
 
-bool ObjectScanner::plausibleQStringHeader(Address dataPtr) const {
-    // Qt5: QArrayData header {ref(4) size(4) alloc(4) pad offset(8@16)}
-    if (L_.stringdata_kind == 0) {
-        int32_t size = 0;
-        int64_t offset = 0;
-        if (!r_.readI32(dataPtr + L_.str_hdr_size, &size)) return false;
-        if (!r_.read(dataPtr + L_.str_hdr_offset, &offset, 8)) return false;
-        if (size < 0 || size > 4096) return false;
-        if (offset < 0 || offset > 0x1000) return false;
-        return true;
-    }
-    return true;   // Qt6 string object is validated by decode itself
-}
-
-bool ObjectScanner::decodeQStringAt(Address strObj, std::string* out) const {
-    if (!strObj) return false;
-    if (L_.stringdata_kind == 0) {
-        // Qt5: { QStringData* d }
-        Address d = r_.readPtr(strObj);
-        if (!r_.isReadable(d)) return false;
-        int32_t size = 0;
-        int64_t offset = 0;
-        if (!r_.readI32(d + L_.str_hdr_size, &size)) return false;
-        if (!r_.read(d + L_.str_hdr_offset, &offset, 8)) return false;
-        if (size <= 0 || size > 4096) return false;
-        Address chars = d + (Address)offset;
-        if (!r_.isReadable(chars)) return false;
-        std::vector<char16_t> buf((size_t)size);
-        if (!r_.read(chars, buf.data(), (size_t)size * 2)) return false;
-        *out = utf16_to_utf8(buf.data(), (size_t)size);
-    } else {
-        // Qt6: { d, ptr, size }
-        Address ptr = r_.readPtr(strObj + L_.str_ptr);
-        int64_t size = 0;
-        if (!r_.read(strObj + L_.str_size, &size, 8)) return false;
-        if (size <= 0 || size > 4096) return false;
-        if (!r_.isReadable(ptr)) return false;
-        std::vector<char16_t> buf((size_t)size);
-        if (!r_.read(ptr, buf.data(), (size_t)size * 2)) return false;
-        *out = utf16_to_utf8(buf.data(), (size_t)size);
-    }
-    return looks_like_text(*out);
-}
-
-std::string ObjectScanner::readObjectName(Address d) const {
-    std::string s;
-    Address extra = r_.readPtr(d + L_.priv_extra);
-    if (!extra || !r_.isReadable(extra)) return s;
-    for (int off : {L_.extra_objectname, L_.extra_objectname_alt}) {
-        if (off < 0) continue;
-        Address strObj = extra + off;
-        if (decodeQStringAt(strObj, &s)) return s;
-    }
-    return s;
-}
-
-std::vector<Address> ObjectScanner::childrenOf(const DiscoveredObject& o) const {
-    std::vector<Address> out;
-    readChildrenList(o.d_ptr, &out);
-    return out;
-}
-
-bool ObjectScanner::readChildrenList(Address d, std::vector<Address>* out) const {
-    if (!out) return false;
-    out->clear();
-    Address childrenField = d + L_.obj_children;
-    if (L_.list_ptr >= 0) {
-        // Qt6: QArrayDataPointer { d, ptr, size } inline at the field
-        Address ptr = r_.readPtr(childrenField + L_.list_ptr);
-        int64_t size = 0;
-        if (!r_.read(childrenField + L_.list_size, &size, 8)) return false;
-        if (size < 0 || size > 4096) return false;
-        if (!ptr && size == 0) return true;
-        if (!r_.isReadable(ptr)) return false;
-        for (int64_t i = 0; i < size; ++i) {
-            Address child = r_.readPtr(ptr + (Address)i * 8);
-            if (child && r_.isReadable(child)) out->push_back(child);
-            else return false;   // invariant violation
+// ---------------------------------------------------------------------------
+// V3.1 — STATİK-Qt ERA TESPİTİ (metaobject revision oylaması)
+//
+// Sorun (V307-3'ün kalan kusuru): statik tespit QtEra::Qt5'i SERT KODLU
+// veriyordu. Oysa VMProtect 3.9.4 gibi modern hedefler Qt6'yı STATİK gömer.
+// Era yanlış seçilince layout DB (Qt5) yanlış olur → widget doğrulaması
+// çöker (392 QObject içinde 3 widget gibi) → tree/forms/agent körleşir.
+//
+// Çözüm: QMetaObject yapıları (her iki erada da aynı alan sırası:
+//   [+0 superdata, +8 stringdata, +16 data, +24 static_metacall]) bellekte
+// .rdata bölgesinde yan yana durur. Aday yapılarda data[0]=revision
+// okunur (7=Qt5.0-5.11, 8=Qt5.12+, 9=Qt6.0, 10=Qt6.2, 11=Qt6.5, 12=Qt6.6+)
+// ve ÇOĞUNLUK OYLAMASI ile era seçilir. Yeterli oy yoksa Unknown döner
+// (çağıran eski davranışa döner).
+// ---------------------------------------------------------------------------
+static QtEra probeStaticQtEra(IProcessReader& proc) {
+    if (proc.ptrSize() != 8) return QtEra::Unknown;   // 32-bit hedefte yapilar farkli — atla
+    int votes[13] = {0};
+    for (auto& r : proc.regions()) {
+        if (!r.read || r.exec) continue;
+        Addr sz = r.end - r.start;
+        if (sz < 64 || sz > 64ull * 1024 * 1024) continue;
+        std::vector<char> buf((size_t)sz);
+        if (!proc.read(r.start, buf.data(), buf.size())) continue;
+        for (size_t off = 0; off + 32 <= buf.size(); off += 8) {
+            uint64_t pStr = 0, pData = 0, pSuper = 0;
+            memcpy(&pSuper, buf.data() + off + 0, 8);
+            memcpy(&pStr,   buf.data() + off + 8, 8);
+            memcpy(&pData, buf.data() + off + 16, 8);
+            if (!pStr || !pData) continue;
+            // stringdata + data AYNI bölge içinde olmalı (moc statik verisi .rdata'da)
+            if (pData < (uint64_t)r.start || pData >= (uint64_t)r.end) continue;
+            if (pStr < (uint64_t)r.start || pStr >= (uint64_t)r.end) continue;
+            uint32_t rev = 0, clsIdx = 0;
+            memcpy(&rev,    buf.data() + (pData - r.start), 4);
+            memcpy(&clsIdx, buf.data() + (pData - r.start) + 4, 4);
+            if (rev < 7 || rev > 12) continue;          // bilinen moc revizyonları
+            if (clsIdx > 0x10000) continue;             // className indexi makul olmalı
+            // superdata: 0 (QObject) ya da bölge içi başka bir metaobject
+            if (pSuper && (pSuper < (uint64_t)r.start || pSuper >= (uint64_t)r.end)) continue;
+            votes[rev]++;
         }
-        return true;
     }
-    // Qt5: QList { Data* d } ; nodes at d+16+8*(begin+i), size = end-begin
-    Address ld = r_.readPtr(childrenField);
-    if (!ld) return true;   // empty/null list
-    if (!r_.isReadable(ld)) return false;
-    int32_t begin = 0, end = 0;
-    if (!r_.readI32(ld + L_.list_begin, &begin)) return false;
-    if (!r_.readI32(ld + L_.list_end, &end)) return false;
-    if (begin < 0 || end < begin || end - begin > 4096) return false;
-    for (int32_t i = begin; i < end; ++i) {
-        Address child = r_.readPtr(ld + L_.list_array + (Address)(i - 0) * 8);
-        if (child && r_.isReadable(child)) out->push_back(child);
-        else if (child) return false;
+    int best = 0, bestRev = 0;
+    for (int i = 7; i <= 12; i++) if (votes[i] > best) { best = votes[i]; bestRev = i; }
+    if (best < 3) return QtEra::Unknown;               // zayıf kanıt — karar verme
+    return bestRev >= 9 ? QtEra::Qt6 : QtEra::Qt5;
+}
+
+// ================================================================ tespit ==
+std::string QtDetector::versionViaQVersion(IProcessReader& proc, ModuleTable& mt) {
+    Addr fn = mt.qVersionFn();
+    if (!fn) return {};
+    // qVersion(): "[endbr64] lea/mov rax,[rip+disp]; ret"
+    uint8_t code[32] = {};
+    if (!proc.read(fn, code, 32)) return {};
+    int pre = skipPrefix(code, 32);
+    const uint8_t* c = code + pre;
+    if (proc.ptrSize() == 8 && ((c[0] == 0x48 && (c[1] == 0x8B || c[1] == 0x8D) && c[2] == 0x05 && c[7] == 0xC3))) {
+        int32_t disp = (int32_t)(c[3] | c[4] << 8 | c[5] << 16 | (uint32_t)c[6] << 24);
+        Addr str = fn + pre + 7 + disp;
+        char buf[32] = {};
+        if (proc.read(str, buf, 16)) {
+            for (int i = 0; i < 16; i++) if (buf[i] == 0) { return std::string(buf, i); }
+        }
+    } else if (proc.ptrSize() == 4 && c[0] == 0xB8 && c[5] == 0xC3) {
+        uint32_t str = c[1] | c[2] << 8 | c[3] << 16 | c[4] << 24;
+        char buf[32] = {};
+        if (proc.read(str, buf, 16)) {
+            for (int i = 0; i < 16; i++) if (buf[i] == 0) { return std::string(buf, i); }
+        }
+    }
+    return {};
+}
+
+std::string QtDetector::versionViaScan(IProcessReader& proc, const Module& core) {
+    // Qt core rodata icinde "N.N.N" ara (qVersion stringi kopyasi)
+    for (auto& r : proc.regions()) {
+        if (r.path != core.path) continue;
+        if (!r.read) continue;
+        // sadece rodata benzeri (yazilamaz) bolgeler + data bolgeleri
+        if (r.write && !r.exec) continue;   // heap degil
+        size_t sz = (size_t)(r.end - r.start);
+        if (sz > 64ull * 1024 * 1024) continue;
+        std::vector<char> buf(sz);
+        if (!proc.read(r.start, buf.data(), sz)) continue;
+        for (size_t i = 0; i + 16 < sz; i++) {
+            if ((buf[i] == '4' || buf[i] == '5' || buf[i] == '6') && buf[i + 1] == '.' &&
+                buf[i + 2] >= '0' && buf[i + 2] <= '9' && buf[i + 3] == '.' &&
+                buf[i + 4] >= '0' && buf[i + 4] <= '9') {
+                std::string s(buf.data() + i, 8);
+                // sonrakini kes (NUL)
+                size_t z = s.find_first_not_of("0123456789.");
+                if (z != std::string::npos) s = s.substr(0, z);
+                if (s.size() >= 5) return s;
+            }
+        }
+    }
+    return {};
+}
+
+bool QtDetector::detect(IProcessReader& proc, ModuleTable& mt, const QtLayouts& L, QtInfo& out) {
+    // ---- 1) modul isimlerinden cag ----
+    const Module* core = nullptr;
+    for (auto& m : mt.modules()) {
+        std::string n = m.name;
+        bool isCore = n.find("Qt6Core") != std::string::npos || n.find("Qt5Core") != std::string::npos
+                   || n == "QtCore.dll" || n.find("libQt6Core") != std::string::npos
+                   || n.find("libQt5Core") != std::string::npos;
+        if (isCore) { core = &m; break; }
+    }
+    if (!core) {
+        // fallback: herhangi Qt modulu?
+        for (auto& m : mt.modules()) {
+            if (m.name.find("Qt6") != std::string::npos || m.name.find("Qt5") != std::string::npos ||
+                m.name.find("Qt") == 0) { core = &m; break; }
+        }
+        if (!core) {
+            // ============================================================
+            // V307-3 YAMASI — STATİK-Qt TESPİTİ (bellek imza fallback'i)
+            // ----------------------------------------------------------
+            // Sorun (V302): VMProtect gibi statik bağlanmış self-protected
+            // ikili dosyalar HİÇBİR Qt DLL modülü yüklemez. Bu noktada klasik
+            // yol 'Qt yok' deyip analyze'i durduruyordu → 0 form / 0 obje.
+            // Çözüm: modül bulunamadıysa okunabilir bellek bölgelerinde Qt
+            // imzalarını ara:
+            //   UTF-8  : "qt_meta_stringdata" / "QMainWindow" / "lsFile"
+            //            (moc motoru + pencere sınıfı + VMProtect'ın kendi
+            //             çeviri anahtarı)
+            //   UTF-16 : "File" / "Edit" / "View" (Qt menü metinleri)
+            // Motor imzası VE UI metni birlikte bulunursa → "Qt5 (static)"
+            // ile devam: nesne taraması invariant (q_ptr geri-bağı) yoluyla
+            // DLL'e ihtiyaç duymadan çalışır. metaobject verisi şifreli
+            // olsa bile sınıf kaydı kısmi kalır, tespit kesinleşir.
+            // ============================================================
+            int u8 = 0, u16 = 0;
+            static const char* kUtf8[]  = { "qt_meta_stringdata", "QMainWindow", "lsFile" };
+            static const char* kUtf16[] = { "File", "Edit", "View" };
+            for (auto& r : proc.regions()) {
+                if (!r.read) continue;
+                if (r.exec) continue;                        // sadece data/rodata/heap
+                Addr sz = r.end - r.start;
+                if (sz > 64ull * 1024 * 1024) continue;      // hız sınırı: 64MB üstü atla
+                std::vector<char> buf((size_t)sz);
+                if (!proc.read(r.start, buf.data(), buf.size())) continue;
+                for (const char* s : kUtf8)
+                    if (findSub(buf.data(), buf.size(), s, strlen(s))) u8++;
+                for (const char* s : kUtf16) {
+                    // UTF-16LE: "File" -> 'F',0,'i',0,'l',0,'e',0
+                    std::string w;
+                    for (const char* p = s; *p; p++) { w.push_back(*p); w.push_back('\0'); }
+                    if (findSub(buf.data(), buf.size(), w.data(), w.size())) u16++;
+                }
+            }
+            if (u8 > 0 && u16 > 0) {
+                // hem moc motor imzası hem UI metni → güvenli teşhis
+                out.present = true;
+                // V3.1: era'yi metaobject revision oylamasıyla belirle
+                // (V307-3 Qt5'i sert kodluyordu; Qt6 statik hedeflerde layout
+                //  DB yanlış seçiliyor → widget taraması körleşiyordu)
+                QtEra era = probeStaticQtEra(proc);
+                out.era = (era == QtEra::Unknown) ? QtEra::Qt5 : era;
+                out.detection = (out.era == QtEra::Qt6)
+                    ? "memory-signature: Qt6 (static) — V3.1"
+                    : "memory-signature: Qt5 (static) — V307-3";
+                out.coreModule.clear();
+                return true;
+            }
+            return false;   // Qt gerçekten yok
+        }
+    }
+    out.present = true;
+    out.coreModule = core->path;
+    std::string n = core->name;
+    out.era = (n.find('6') != std::string::npos || n.find("Qt6") != std::string::npos) ? QtEra::Qt6 : QtEra::Qt5;
+    // Qt4: qtcore.dll / libQtCore.so.4
+    if (n.find("QtCore") != std::string::npos && n.find("Qt") == 0 && n.find('4') != std::string::npos)
+        out.era = QtEra::Qt4;
+    out.detection = "module: " + n;
+
+    // ---- 2) tam surum: qVersion disassembly ----
+    std::string v = versionViaQVersion(proc, mt);
+    if (v.empty()) v = versionViaScan(proc, *core);
+    out.version = v;
+    if (!v.empty()) {
+        // surumden cag tashi (Qt5 / Qt6)
+        if (v[0] == '6') out.era = QtEra::Qt6;
+        else if (v[0] == '5') out.era = QtEra::Qt5;
+        else if (v[0] == '4') out.era = QtEra::Qt4;
+    }
+
+    // ---- 3) widgets modulu ----
+    for (auto& m : mt.modules()) {
+        if (m.name.find("Widgets") != std::string::npos) { out.widgetsModule = m.path; break; }
     }
     return true;
 }
 
-bool ObjectScanner::readWidgetData(Address object, DiscoveredObject* o) const {
-    // QWidget::data at +24 (QObject 16 + QPaintDevice 8); fallback scan.
-    for (int cand : {L_.qw_data_ptr, L_.qw_data_ptr == 24 ? 32 : 24, 16}) {
-        Address data = r_.readPtr(object + cand);
-        if (!data || !r_.isReadable(data)) continue;
-        int32_t crect[4] = {0};
-        if (!r_.read(data + L_.qwd_crect, crect, 16)) continue;
-        int32_t x1 = crect[0], y1 = crect[1], x2 = crect[2], y2 = crect[3];
-        if (x2 < x1 || y2 < y1) continue;
-        if ((x2 - x1 + 1) > 16384 || (y2 - y1 + 1) > 16384) continue;
-        uint64_t winid = 0;
-        r_.readU64(data + L_.qwd_winid, &winid);
-        int32_t flags = 0;
-        r_.readI32(data + L_.qwd_flags, &flags);
-        uint32_t wordA = 0;
-        r_.readU32(data + L_.qwd_crect - 8, &wordA);   // bitfield pack before crect
-        o->rect = Rect{x1, y1, x2 - x1 + 1, y2 - y1 + 1};
-        o->winId = winid;
-        o->windowFlags = flags;
-        o->inShow = (wordA >> 10) & 1;   // in_show bit
-        o->hasWidgetData = true;
-        return true;
+// ================================================== vtable thunk cozumu ==
+// metaObject() override'u (moc 6.x): d_ptr->metaObject ? dynamicMetaObject : &staticMetaObject
+// => thunk DALLI kod icerir. Capstone ile rip-gorelili hedefleri tara,
+//    looksLikeMetaObject gecen ilk hedefi al (GOD: ampirik dogrulama).
+static bool quickLooksLikeMo(IProcessReader& proc, Addr mo) {
+    if (!mo || mo < 0x10000) return false;
+    Addr stringdata = proc.readAddr(mo + 8);
+    Addr data      = proc.readAddr(mo + 16);
+    Addr metacall  = proc.readAddr(mo + 24);
+    if (!stringdata || !data) return false;
+    uint32_t rev = proc.readU32(data);
+    if (rev < 4 || rev > 20) return false;
+    uint32_t cls = proc.readU32(data + 4);
+    if (cls > 0x10000) return false;
+    // stringdata'dan className okunabilir mi? (era bagimsiz hizli kontrol)
+    return true;
+}
+
+static Addr capstoneFindMetaObjectInThunk(IProcessReader& proc, Addr slot0) {
+    uint8_t code[192] = {};
+    if (!proc.read(slot0, code, sizeof(code))) return 0;
+    csh cs;
+    if (cs_open(CS_ARCH_X86, proc.ptrSize() == 8 ? CS_MODE_64 : CS_MODE_32, &cs) != CS_ERR_OK)
+        return 0;
+    cs_insn* insns = nullptr;
+    size_t n = cs_disasm(cs, code, sizeof(code), (uint64_t)slot0, 96, &insns);
+    Addr best = 0;
+    if (n && insns) {
+        for (size_t i = 0; i < n; i++) {
+            const char* op = insns[i].op_str;
+            // her rip-gorelili hedefi dene: "rax, [rip + 0x..]" tarzi
+            if (strstr(op, "rip")) {
+                const char* rp = strstr(op, "rip");
+                const char* plus = strchr(rp, '+');
+                const char* minus = strchr(rp, '-');
+                const char* use = plus ? plus : minus;
+                int sign = plus ? 1 : -1;
+                if (use) {
+                    long long disp = sign * strtoll(use + 1, nullptr, 16);
+                    Addr target = insns[i].address + insns[i].size + disp;
+                    if (quickLooksLikeMo(proc, target)) { best = target; break; }
+                }
+            }
+        }
+        cs_free(insns, n);
     }
+    cs_close(&cs);
+    return best;
+}
+
+Addr resolveMetaObjectFromVtable(IProcessReader& proc, Addr vtable, bool* ok) {
+    // vtable: isaretci dizisi; slot0 (offset-to-top ve RTTI'dan sonra) = metaObject()
+    // Itanium: vtable_ptr adresi zaten ilk sanal fonksiyonu gosterir
+    Addr slot0 = proc.readAddr(vtable);
+    if (!slot0 || slot0 < 0x1000) { if (ok) *ok = false; return 0; }
+    uint8_t code[32] = {};
+    if (!proc.read(slot0, code, 32)) { if (ok) *ok = false; return 0; }
+    int pre = skipPrefix(code, 32);
+    const uint8_t* c = code + pre;
+    if (proc.ptrSize() == 8) {
+        // MOV rax,[rip+disp]; ret — dolayli (superdata-style)
+        if (c[0] == 0x48 && c[1] == 0x8B && c[2] == 0x05 && c[7] == 0xC3) {
+            int32_t disp = (int32_t)(c[3] | c[4] << 8 | c[5] << 16 | (uint32_t)c[6] << 24);
+            if (ok) *ok = true;
+            return slot0 + pre + 7 + disp;
+        }
+        // LEA rax,[rip+disp]; ret — dogrudan staticMetaObject
+        if (c[0] == 0x48 && c[1] == 0x8D && c[2] == 0x05 && c[7] == 0xC3) {
+            int32_t disp = (int32_t)(c[3] | c[4] << 8 | c[5] << 16 | (uint32_t)c[6] << 24);
+            if (ok) *ok = true;
+            return slot0 + pre + 7 + disp;
+        }
+        // DALLI thunk (moc 6.x override): capstone ile rip-gorelili metaobject ara
+        Addr mo = capstoneFindMetaObjectInThunk(proc, slot0);
+        if (mo) { if (ok) *ok = true; return mo; }
+    } else {
+        if (c[0] == 0xB8 && c[5] == 0xC3) {   // mov eax, imm32; ret
+            uint32_t v = c[1] | c[2] << 8 | c[3] << 16 | c[4] << 24;
+            if (ok) *ok = true;
+            return v;
+        }
+    }
+    if (ok) *ok = false;
+    return 0;
+}
+
+// ====================================================== ClassRegistry ==
+std::string demangleItanium(const char* name) {
+    // basit Itanium demangler: "12MyWidget" / "N3Foo3BarE" tarzi
+    std::string out;
+    const char* p = name;
+    bool nested = false;
+    if (*p == 'N') { nested = true; p++; }
+    while (*p && *p != 'E') {
+        char* end = nullptr;
+        long len = strtol(p, &end, 10);
+        if (len <= 0 || !end) break;
+        if (!out.empty()) out += "::";
+        out.append(end, (size_t)len);
+        p = end + len;
+    }
+    if (nested && *p != 'E') return {};   // bozuk
+    return out;
+}
+
+std::string ClassRegistry::classNameViaRtti(Addr vtable) {
+    // Itanium: vtable[-1] (vtable_ptr - P) = typeinfo*; typeinfo { vptr, name* }
+    int P = proc->ptrSize();
+    Addr ti = proc->readAddr(vtable - P);
+    if (!ti || ti < 0x10000) return {};
+    Addr namePtr = proc->readAddr(ti + P);
+    if (!namePtr || namePtr < 0x1000) return {};
+    char nm[128] = {};
+    if (!proc->read(namePtr, nm, 127)) return {};
+    nm[127] = 0;
+    std::string d = demangleItanium(nm);
+    return d;
+}
+
+const MetaClassInfo* ClassRegistry::resolveVtable(Addr vtable) {
+    if (!vtable) return nullptr;
+    auto it = byVtable.find(vtable);
+    if (it != byVtable.end()) return &it->second;
+
+    MetaClassInfo ci;
+    bool resolved = false;
+
+    // ---- yol 1: Qt modul sembolleri (vtable for X) ----
+    // Vtable isaretcisi sembolden +0x10 kaydirilir (Itanium: ofset/RTTI oncesi)
+    // Sembol adresi zaten vtable basi; bellekte vtable_ptr = vtable_sym + 2*ptrW
+    if (mt) {
+        Addr vtableSym = vtable - (Addr)(2 * proc->ptrSize());
+        const Symbol* s = nullptr;
+        for (auto& m : mt->modules()) {
+            for (auto& sy : m.symbols) {
+                if (sy.address == vtableSym) { s = &sy; break; }
+            }
+            if (s) break;
+        }
+        if (s) {
+            std::string cls;
+            if (itaniumVtableClassName(s->name, cls) || msvcVtableClassName(s->name, cls)) {
+                ci.className = cls;
+                // staticMetaObject sembolden
+                std::string modOut;
+                Addr mo = mt->staticMetaObjectOf(cls, &modOut);
+                ci.metaObject = mo;
+                if (mo) {
+                    moParser->parse(mo, ci);
+                    resolved = true;
+                } else {
+                    resolved = true;  // sinif adi yeterli (Q_OBJECT'suz Qt sinifi?)
+                }
+            }
+        }
+    }
+
+    // ---- yol 2: metaObject thunk -> QMetaObject ----
+    if (!resolved) {
+        bool ok = false;
+        Addr mo = resolveMetaObjectFromVtable(*proc, vtable, &ok);
+        if (ok && mo) {
+            ci.metaObject = mo;
+            if (moParser->parse(mo, ci)) resolved = true;
+        }
+    }
+
+    // ---- yol 3: RTTI ile gercek app sinif adi (Q_OBJECT'suz turetmeler) ----
+    if (resolved || !resolved) {
+        std::string rtti = classNameViaRtti(vtable);
+        if (!rtti.empty() && rtti != ci.className && rtti != "QObject") {
+            // metaobject tabanli ad Qt taban sinifi olabilir; RTTI daha spesifik
+            ci.classNameResolved = rtti;
+            if (ci.className.empty()) { ci.className = rtti; resolved = true; }
+        }
+    }
+    if (!resolved) return nullptr;
+    auto [pos, inserted] = byVtable.emplace(vtable, std::move(ci));
+    return inserted ? &pos->second : nullptr;
+}
+
+const MetaClassInfo* ClassRegistry::resolveMetaObject(Addr mo) {
+    if (!mo) return nullptr;
+    auto it = byMetaObject.find(mo);
+    if (it != byMetaObject.end()) return &it->second;
+    MetaClassInfo ci;
+    if (!moParser->parse(mo, ci)) return nullptr;
+    auto [pos, inserted] = byMetaObject.emplace(mo, std::move(ci));
+    return inserted ? &pos->second : nullptr;
+}
+
+bool ClassRegistry::chainContains(const MetaClassInfo& ci, const std::string& cls) const {
+    if (ci.className == cls) return true;
+    for (auto& s : ci.superChain) if (s == cls) return true;
     return false;
 }
+bool ClassRegistry::isWidgetClass(const MetaClassInfo& ci) const {
+    if (qwidgetStaticMetaObject && ci.metaObject == qwidgetStaticMetaObject) return true;
+    return chainContains(ci, "QWidget");
+}
 
-void ObjectScanner::heuristics(DiscoveredObject* o) const {
-    // Pure-memory text/combo best-effort scan of the private tail region.
-    if (!o || !o->d_ptr) return;
-    const bool wantsText = o->classChain.size() >= 2 &&
-        (o->classChain[0] == "QPushButton" || o->classChain[0] == "QCheckBox" ||
-         o->classChain[0] == "QLabel" || o->classChain[0] == "MyButton" ||
-         std::find(o->classChain.begin() + 1, o->classChain.end(), "QAbstractButton") != o->classChain.end());
-    const bool isCombo = o->className == "QComboBox";
-    if (!wantsText && !isCombo) return;
+// ================================================== InstanceScan ========
+bool InstanceScan::isValidQObject(IProcessReader& proc, const QtLayouts& L, Addr x,
+                                  Addr* dOut, Addr* vtableOut) {
+    int P = proc.ptrSize();
+    Addr vtable = proc.readAddr(x);
+    if (vtable < 0x10000) return false;
+    Addr d = proc.readAddr(x + P);
+    if (d < 0x10000) return false;
+    // d'de: [vptr][q_ptr] — q_ptr = x olmali
+    Addr back = proc.readAddr(d + P);   // QObjectData.q_ptr — hizaya gore P ofseti
+    if (back != x) return false;
+    // vtable gecerli modul araliginda mi? (heap'te din. metaobject olabilir — gevsek)
+    if (dOut) *dOut = d;
+    if (vtableOut) *vtableOut = vtable;
+    return true;
+}
 
-    // scan window right after QObjectPrivate
-    const size_t W = 256;
-    std::vector<Address> strObjs;
-    if (L_.stringdata_kind == 0) {
-        // Qt5: candidate QString objects are 8-byte {d} — scan for pointers whose
-        // target looks like a QArrayData header
-        for (int off = L_.priv_sizeof; off < (int)(L_.priv_sizeof + W); off += 8) {
-            Address p = r_.readPtr(o->d_ptr + off);
-            if (!p || !r_.isReadable(p)) continue;
-            std::string s;
-            if (decodeQStringAt(o->d_ptr + off, &s)) {
-                if (wantsText && o->text.empty() && !s.empty() &&
-                    s != o->objectName) {
-                    o->text = s;
-                    o->textConfidence = 70;
-                }
-                strObjs.emplace_back(o->d_ptr + off);
-            }
-        }
-    } else {
-        // Qt6: QString objects are 24 bytes {d,ptr,size} inline in the struct
-        for (int off = L_.priv_sizeof; off + 24 <= (int)(L_.priv_sizeof + W); off += 8) {
-            std::string s;
-            if (decodeQStringAt(o->d_ptr + off, &s)) {
-                if (wantsText && o->text.empty() && !s.empty() && s != o->objectName) {
-                    o->text = s;
-                    o->textConfidence = 70;
-                }
-                strObjs.emplace_back(o->d_ptr + off);
+std::vector<Addr> InstanceScan::scanQObjects(IProcessReader& proc, const QtLayouts& L,
+                                            const ModuleTable& mt,
+                                            size_t maxBytesPerRegion) {
+    std::vector<Addr> out;
+    int P = proc.ptrSize();
+    auto regions = proc.regions();
+    // on-filtre: yazilabilir-anonim bolgeler (heap) + yigin
+    size_t scannedRegions = 0, scannedBytes = 0, candChecked = 0, candDPass = 0, validHit = 0;
+    // ---- GOD vtable-anchored tarama: bilinen vtable degerlerini (semoller) ara ----
+    std::vector<Addr> knownVts;
+    for (auto& m : mt.modules()) {
+        for (auto& s : m.symbols) {
+            std::string cls;
+            if (itaniumVtableClassName(s.name, cls)) {
+                Addr vp = s.address + 2 * P;
+                knownVts.push_back(vp);
             }
         }
     }
-    if (isCombo) {
-        // combo private tail: {int currentIndex; int count; QString items[]} heuristic
-        for (int off = L_.priv_sizeof; off + 8 <= (int)(L_.priv_sizeof + W); off += 4) {
-            int32_t idx = 0, cnt = 0;
-            if (!r_.readI32(o->d_ptr + off, &idx)) break;
-            if (!r_.readI32(o->d_ptr + off + 4, &cnt)) break;
-            if (idx < 0 || idx > 64 || cnt < 1 || cnt > 64) continue;
-            std::vector<std::string> items;
-            bool ok = true;
-            for (int i = 0; i < cnt; ++i) {
-                Address itemStr = o->d_ptr + off + 8 + (Address)i * L_.str_obj_size;
-                std::string s;
-                if (!decodeQStringAt(itemStr, &s)) { ok = false; break; }
-                items.push_back(s);
-            }
-            if (ok && (size_t)idx < items.size()) {
-                o->comboItems = items;
-                o->comboCurrentIndex = idx;
-                o->comboCurrentText = items[(size_t)idx];
-                o->comboConfidence = 55;
-                return;
-            }
+    std::sort(knownVts.begin(), knownVts.end());
+    knownVts.erase(std::unique(knownVts.begin(), knownVts.end()), knownVts.end());
+    size_t vtAnchored = 0;
+    std::vector<Addr> anchoredOut;
+    Addr qwidgetVt = mt.vtableOf("QWidget");
+    for (auto& r : regions) {
+        if (!r.read || !r.write) continue;
+        if (!r.path.empty() && r.path[0] == '/') continue;   // dosya eslemmeli degil
+        Addr sz = r.end - r.start;
+        if (sz > maxBytesPerRegion) continue;
+        scannedRegions++;
+        scannedBytes += sz;
+        std::vector<uint8_t> blob((size_t)sz);
+        if (!proc.read(r.start, blob.data(), blob.size())) {
+            continue;
         }
-        // fallback: consecutive QString objects as items
-        if (strObjs.size() >= 2) {
-            for (size_t i = 0; i + 1 < strObjs.size(); ++i) {
-                if (strObjs[i + 1] - strObjs[i] != (Address)L_.str_obj_size) continue;
-                std::vector<std::string> items;
-                for (size_t k = i; k < strObjs.size() && strObjs[k] - strObjs[i] == (Address)(L_.str_obj_size * (k - i)); ++k) {
-                    std::string s;
-                    if (!decodeQStringAt(strObjs[k], &s)) break;
-                    items.push_back(s);
-                }
-                if (items.size() >= 2) {
-                    o->comboItems = items;
-                    o->comboConfidence = 35;
-                    return;
+        // V3.4: eski hata-ayiklama artikleri (bolgeyi /tmp'ye doken
+        // umvp_dump_*.bin + MANUAL TEST blogu) kaldirildi — uretimde
+        // disk israfina ve hedef bellek icerigi sizmasina yol aciyordu.
+        // needle'lar: 8 bayt little-endian vtable isaretcileri
+        for (Addr x = 0; x + 8 <= sz; x += 8) {
+            uint64_t v = *(uint64_t*)(blob.data() + x);
+            if (std::binary_search(knownVts.begin(), knownVts.end(), v)) {
+                Addr obj = r.start + x;
+                if (isValidQObject(proc, L, obj)) {
+                    vtAnchored++;
+                    anchoredOut.push_back(obj);
                 }
             }
         }
     }
-}
-
-std::optional<DiscoveredObject> ObjectScanner::validateObject(Address object) {
-    if (!object || !r_.isReadable(object)) return std::nullopt;
-    DiscoveredObject o;
-    o.object = object;
-
-    // 1. vtable
-    Address vtable = r_.readPtr(object);
-    if (!vtable || !r_.isExecutable(vtable)) return std::nullopt;
-    o.vtable = vtable;
-
-    // 2. vtable[2] -> metaObject() thunk -> static QMetaObject (disassembly)
-    Address thunk = r_.readPtr(vtable + 2 * 8);
-    if (!thunk || !r_.isExecutable(thunk)) return std::nullopt;
-    Address mo = resolve_metaobject_thunk(r_, thunk);
-    if (!mo || !r_.isReadable(mo)) return std::nullopt;
-    o.metaObject = mo;
-
-    // 3. QMetaObjectPrivate header sanity
-    int rev, cls, mc, md, pc, pd, sc;
-    if (!mr_.parseHeader(mo, &rev, &cls, &mc, &md, &pc, &pd, &sc)) return std::nullopt;
-
-    // 4. d_ptr + q_ptr == object (STRONG INVARIANT)
-    Address d = r_.readPtr(object + 8);
-    if (!d || !r_.isWritable(d) || !r_.isReadable(d)) return std::nullopt;
-    if (r_.readPtr(d + L_.obj_qptr) != object) return std::nullopt;
-    o.d_ptr = d;
-
-    // 5. bitfields / parent / children
-    uint32_t bits = 0;
-    r_.readU32(d + L_.obj_bits, &bits);
-    o.isWidget = bits & 1;
-    o.isWindow = (bits >> 6) & 1;
-    o.parent = r_.readPtr(d + L_.obj_parent);
-    o.className = mr_.decodeString(mo, cls);
-    o.classChain = mr_.classChain(mo);
-    if (o.className.empty()) return std::nullopt;
-    if (!readChildrenList(d, &o.children)) o.children.clear();
-    o.objectName = readObjectName(d);
-
-    // 6. widget visuals
-    if (o.isWidget) {
-        bool isWidgetClass = std::find(o.classChain.begin(), o.classChain.end(),
-                                      "QWidget") != o.classChain.end();
-        if (isWidgetClass || o.classChain.empty()) readWidgetData(object, &o);
-    }
-
-    heuristics(&o);
-    return o;
-}
-
-std::optional<DiscoveredObject> ObjectScanner::parseObjectNode(Address object) const {
-    // const version used by tests
-    return const_cast<ObjectScanner*>(this)->validateObject(object);
-}
-
-std::vector<DiscoveredObject> ObjectScanner::scanObjects(size_t maxObjects) {
-    std::vector<DiscoveredObject> found;
-    std::set<Address> seen;
-    // candidate sweep over writable regions
-    for (const MemoryRegion& reg : r_.regions()) {
-        if (!(reg.perms & 2)) continue;              // need W
-        if (reg.end - reg.start > (1ULL << 32)) continue;
-        const size_t CHUNK = 1 << 20;               // 1 MB
-        for (Address chunk = reg.start; chunk < reg.end; chunk += CHUNK) {
-            Address lo = chunk, hi = std::min(chunk + CHUNK, reg.end);
-            std::vector<uint8_t> buf((size_t)(hi - lo));
-            if (!r_.read(lo, buf.data(), buf.size())) continue;
-            for (size_t off = 0; off + 8 <= buf.size(); off += 8) {
-                uint64_t vtable;
-                memcpy(&vtable, buf.data() + off, 8);
-                Address object = lo + off;
-                if (!vtable || !r_.isExecutable((Address)vtable)) continue;
-                auto cand = validateObject(object);
-                if (!cand) continue;
-                if (!seen.insert(object).second) continue;
-                found.push_back(*cand);
-                if (found.size() >= maxObjects) return found;
+    for (auto& r : regions) {
+        if (!r.read || !r.write) continue;
+        if (!r.path.empty() && r.path[0] == '/') continue;   // dosya eslemmeli degil
+        Addr sz = r.end - r.start;
+        if (sz > maxBytesPerRegion) continue;
+        scannedRegions++;
+        scannedBytes += sz;
+        // hizalali tara
+        for (Addr x = (r.start + 7) & ~(Addr)7; x + 2 * P <= r.end; x += 8) {
+            // hizli eleme: aday d (ikinci kelime) heap icinde olmali
+            uint64_t d = 0;
+            if (!proc.read(x + P, &d, P)) break;   // bolge okunamiyorsa dur
+            candChecked++;
+            if (d < 0x10000) {
+                continue;
             }
+            // d'nin bolgesi: herhangi bir RW bolge olabilir — global region tablosuna bak
+            bool dInAny = false;
+            for (auto& rr : regions) {
+                if (!rr.read) continue;
+                if (d >= rr.start && d < rr.end) { dInAny = true; break; }
+            }
+            if (!dInAny) continue;
+            candDPass++;
+            if (isValidQObject(proc, L, x)) { validHit++; out.push_back(x); }
         }
     }
-    return found;
-}
-
-std::vector<std::string> ObjectScanner::detectVtableOverrides(
-    const std::vector<DiscoveredObject>& objects, const DiscoveredObject& obj) {
-    // Find any object whose metaObject == super(metaObject of obj's class) ->
-    // that object's vtable is the base-class vtable; compare slots.
-    std::vector<std::string> out;
-    if (obj.classChain.size() < 2) return out;
-    Address superMeta = 0;
-    // super metaobject = meta of chain[1]
-    std::vector<Address> chain = mr_.metaChain(obj.metaObject);
-    if (chain.size() >= 2) superMeta = chain[1];
-    if (!superMeta) return out;
-    const Address baseVtable = 0;
-    for (const DiscoveredObject& other : objects) {
-        if (other.object == obj.object) continue;
-        if (other.metaObject != superMeta) continue;   // direct instance of super
-        for (int slot = 5; slot < 64; ++slot) {   // 2..4 (metaObject/qt_metacast/qt_metacall) may differ per class legitimately
-            Address mine = r_.readPtr(obj.vtable + (Address)slot * 8);
-            Address theirs = r_.readPtr(other.vtable + (Address)slot * 8);
-            if (!mine || !theirs || mine == theirs) continue;
-            if (!r_.isExecutable(mine) || !r_.isExecutable(theirs)) continue;
-            const char* name = vtableSlotName(slot);
-            out.push_back(name ? std::string(name) : ("virtual#" + std::to_string(slot)));
-        }
-        return out;   // one base reference is enough
-    }
+    // GOD birlestirme: vtable-anchored + invariant taramalarin birlesimi (dedup)
+    out.insert(out.end(), anchoredOut.begin(), anchoredOut.end());
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
 }
 

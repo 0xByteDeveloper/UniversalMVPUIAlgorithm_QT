@@ -1,7 +1,8 @@
-bin/
 build/
 *.o
 *.a
 /umvpqt_cli
-/umvpqt
-/umvp_outer
+/uqt_agent
+/demo_qt6
+/demo_qt5
+/vmprotect_mock
